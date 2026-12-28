@@ -3,6 +3,7 @@
 POST /api/method/hadir_erpnext.mcp.handle, JSON-RPC 2.0 (Streamable HTTP, JSON answers). Auth:
 X-Hadir-Frappe-Token: <api_key>:<api_secret>, an employee's own key; every tool runs as THAT user.
 """
+
 import hmac
 import json
 
@@ -17,171 +18,369 @@ MINOR3 = ("KWD", "BHD", "OMR", "JOD", "TND")
 
 
 def _m(amount, currency):
-    """Integer minor units + ISO currency, as the contract says."""
-    return {"amount_minor": int(round(flt(amount) * 10 ** (3 if currency in MINOR3 else 2))), "currency": currency}
+	"""Integer minor units + ISO currency, as the contract says."""
+	return {
+		"amount_minor": round(flt(amount) * 10 ** (3 if currency in MINOR3 else 2)),
+		"currency": currency,
+	}
 
 
 def _user_from_token():
-    token = frappe.get_request_header("X-Hadir-Frappe-Token") or ""
-    if ":" not in token:
-        return None
-    key, secret = token.split(":", 1)
-    user = frappe.db.get_value("User", {"api_key": key, "enabled": 1}, "name")
-    if not user:
-        return None
-    stored = get_decrypted_password("User", user, "api_secret", raise_exception=False) or ""
-    return user if stored and hmac.compare_digest(stored, secret) else None
+	token = frappe.get_request_header("X-Hadir-Frappe-Token") or ""
+	if ":" not in token:
+		return None
+	key, secret = token.split(":", 1)
+	user = frappe.db.get_value("User", {"api_key": key, "enabled": 1}, "name")
+	if not user:
+		return None
+	stored = get_decrypted_password("User", user, "api_secret", raise_exception=False) or ""
+	return user if stored and hmac.compare_digest(stored, secret) else None
 
 
 # ---------------------------------------------------------------- tools
 def search_customers(a):
-    q = f"%{a.get('query') or ''}%"
-    return frappe.get_list("Customer", or_filters={"customer_name": ["like", q], "mobile_no": ["like", q], "email_id": ["like", q]},
-                           fields=["name", "customer_name", "mobile_no", "email_id"], limit=20)
+	q = f"%{a.get('query') or ''}%"
+	return frappe.get_list(
+		"Customer",
+		or_filters={"customer_name": ["like", q], "mobile_no": ["like", q], "email_id": ["like", q]},
+		fields=["name", "customer_name", "mobile_no", "email_id"],
+		limit=20,
+	)
 
 
 def customer_summary(a):
-    c = a["customer"]
-    frappe.has_permission("Customer", "read", doc=c, throw=True)
-    currency = frappe.db.get_value("Customer", c, "default_currency") or frappe.defaults.get_global_default("currency")
-    invoices = frappe.get_list("Sales Invoice", filters={"customer": c, "docstatus": 1, "outstanding_amount": [">", 0]},
-                               fields=["outstanding_amount", "due_date", "currency"])
-    today = frappe.utils.getdate()
-    orders = frappe.get_list("Sales Order", filters={"customer": c}, fields=["name", "status", "grand_total", "currency", "transaction_date"],
-                             order_by="transaction_date desc", limit=5)
-    return {"customer": c, "outstanding": _m(sum(flt(i.outstanding_amount) for i in invoices), currency),
-            "overdue": _m(sum(flt(i.outstanding_amount) for i in invoices if i.due_date and i.due_date < today), currency),
-            "last_orders": [{"name": o.name, "status": o.status, "total": _m(o.grand_total, o.currency), "date": str(o.transaction_date)} for o in orders]}
+	c = a["customer"]
+	frappe.has_permission("Customer", "read", doc=c, throw=True)
+	currency = frappe.db.get_value("Customer", c, "default_currency") or frappe.defaults.get_global_default(
+		"currency"
+	)
+	invoices = frappe.get_list(
+		"Sales Invoice",
+		filters={"customer": c, "docstatus": 1, "outstanding_amount": [">", 0]},
+		fields=["outstanding_amount", "due_date", "currency"],
+	)
+	today = frappe.utils.getdate()
+	orders = frappe.get_list(
+		"Sales Order",
+		filters={"customer": c},
+		fields=["name", "status", "grand_total", "currency", "transaction_date"],
+		order_by="transaction_date desc",
+		limit=5,
+	)
+	return {
+		"customer": c,
+		"outstanding": _m(sum(flt(i.outstanding_amount) for i in invoices), currency),
+		"overdue": _m(
+			sum(flt(i.outstanding_amount) for i in invoices if i.due_date and i.due_date < today), currency
+		),
+		"last_orders": [
+			{
+				"name": o.name,
+				"status": o.status,
+				"total": _m(o.grand_total, o.currency),
+				"date": str(o.transaction_date),
+			}
+			for o in orders
+		],
+	}
 
 
 def search_items(a):
-    q = f"%{a.get('query') or ''}%"
-    return frappe.get_list("Item", or_filters={"item_name": ["like", q], "item_code": ["like", q]}, fields=["item_code", "item_name", "stock_uom"],
-                           limit=min(int(a.get("limit") or 10), 50))
+	q = f"%{a.get('query') or ''}%"
+	return frappe.get_list(
+		"Item",
+		or_filters={"item_name": ["like", q], "item_code": ["like", q]},
+		fields=["item_code", "item_name", "stock_uom"],
+		limit=min(int(a.get("limit") or 10), 50),
+	)
 
 
 def item_stock(a):
-    return frappe.get_list("Bin", filters={"item_code": a["item_code"]}, fields=["warehouse", "actual_qty", "projected_qty"])
+	return frappe.get_list(
+		"Bin", filters={"item_code": a["item_code"]}, fields=["warehouse", "actual_qty", "projected_qty"]
+	)
 
 
 def order_status(a):
-    so = frappe.get_doc("Sales Order", a["sales_order"])
-    so.check_permission("read")
-    return {"name": so.name, "status": so.status, "per_delivered": so.per_delivered, "per_billed": so.per_billed, "total": _m(so.grand_total, so.currency)}
+	so = frappe.get_doc("Sales Order", a["sales_order"])
+	so.check_permission("read")
+	return {
+		"name": so.name,
+		"status": so.status,
+		"per_delivered": so.per_delivered,
+		"per_billed": so.per_billed,
+		"total": _m(so.grand_total, so.currency),
+	}
 
 
 def list_invoices(a):
-    filters = {"customer": a["customer"], "docstatus": 1}
-    if a.get("status"):
-        filters["status"] = a["status"]
-    return [{"name": i.name, "status": i.status, "total": _m(i.grand_total, i.currency), "due": _m(i.outstanding_amount, i.currency), "due_on": str(i.due_date or "")}
-            for i in frappe.get_list("Sales Invoice", filters=filters, fields=["name", "status", "grand_total", "outstanding_amount", "currency", "due_date"], limit=20)]
+	filters = {"customer": a["customer"], "docstatus": 1}
+	if a.get("status"):
+		filters["status"] = a["status"]
+	return [
+		{
+			"name": i.name,
+			"status": i.status,
+			"total": _m(i.grand_total, i.currency),
+			"due": _m(i.outstanding_amount, i.currency),
+			"due_on": str(i.due_date or ""),
+		}
+		for i in frappe.get_list(
+			"Sales Invoice",
+			filters=filters,
+			fields=["name", "status", "grand_total", "outstanding_amount", "currency", "due_date"],
+			limit=20,
+		)
+	]
 
 
 def share_link(a):
-    from .api import invoice_share_link
+	from .api import invoice_share_link
 
-    return invoice_share_link(a["invoice"])
+	return invoice_share_link(a["invoice"])
 
 
 def list_quotations(a):
-    return [{"name": q.name, "status": q.status, "total": _m(q.grand_total, q.currency), "valid_till": str(q.valid_till or "")}
-            for q in frappe.get_list("Quotation", filters={"party_name": a["customer"], "docstatus": ["<", 2]}, fields=["name", "status", "grand_total", "currency", "valid_till"], limit=20)]
+	return [
+		{
+			"name": q.name,
+			"status": q.status,
+			"total": _m(q.grand_total, q.currency),
+			"valid_till": str(q.valid_till or ""),
+		}
+		for q in frappe.get_list(
+			"Quotation",
+			filters={"party_name": a["customer"], "docstatus": ["<", 2]},
+			fields=["name", "status", "grand_total", "currency", "valid_till"],
+			limit=20,
+		)
+	]
 
 
 def list_opportunities(a):
-    filters = {"party_name": a["customer"]} if a.get("customer") else {}
-    return frappe.get_list("Opportunity", filters=filters, fields=["name", "status", "opportunity_amount", "currency"], limit=20)
+	filters = {"party_name": a["customer"]} if a.get("customer") else {}
+	return frappe.get_list(
+		"Opportunity", filters=filters, fields=["name", "status", "opportunity_amount", "currency"], limit=20
+	)
 
 
 def create_quotation(a):
-    q = frappe.get_doc({"doctype": "Quotation", "quotation_to": "Customer", "party_name": a["customer"],
-                        "items": [{"item_code": i["item_code"], "qty": flt(i.get("qty") or 1)} for i in a.get("items") or []]})
-    q.insert()
-    return {"name": q.name, "total": _m(q.grand_total, q.currency)}
+	q = frappe.get_doc(
+		{
+			"doctype": "Quotation",
+			"quotation_to": "Customer",
+			"party_name": a["customer"],
+			"items": [
+				{"item_code": i["item_code"], "qty": flt(i.get("qty") or 1)} for i in a.get("items") or []
+			],
+		}
+	)
+	q.insert()
+	return {"name": q.name, "total": _m(q.grand_total, q.currency)}
 
 
 def submit_sales_order(a):
-    so = frappe.get_doc("Sales Order", a["sales_order"])
-    so.submit()
-    return {"name": so.name, "status": so.status}
+	so = frappe.get_doc("Sales Order", a["sales_order"])
+	so.submit()
+	return {"name": so.name, "status": so.status}
 
 
 def cancel_sales_order(a):
-    so = frappe.get_doc("Sales Order", a["sales_order"])
-    so.cancel()
-    return {"name": so.name, "status": so.status}
+	so = frappe.get_doc("Sales Order", a["sales_order"])
+	so.cancel()
+	return {"name": so.name, "status": so.status}
 
 
 def create_lead(a):
-    lead = frappe.get_doc({"doctype": "Lead", "lead_name": a["lead_name"], "mobile_no": a.get("mobile_no"), "email_id": a.get("email_id")})
-    lead.insert()
-    return {"name": lead.name}
+	lead = frappe.get_doc(
+		{
+			"doctype": "Lead",
+			"lead_name": a["lead_name"],
+			"mobile_no": a.get("mobile_no"),
+			"email_id": a.get("email_id"),
+		}
+	)
+	lead.insert()
+	return {"name": lead.name}
 
 
 def add_comment(a):
-    doc = frappe.get_doc(a["doctype"], a["name"])
-    doc.check_permission("read")
-    c = doc.add_comment("Comment", a["content"])
-    return {"name": c.name}
+	doc = frappe.get_doc(a["doctype"], a["name"])
+	doc.check_permission("read")
+	c = doc.add_comment("Comment", a["content"])
+	return {"name": c.name}
 
 
 def _s(props, required=()):
-    return {"type": "object", "properties": props, "required": list(required)}
+	return {"type": "object", "properties": props, "required": list(required)}
 
 
 S, I, N = {"type": "string"}, {"type": "integer"}, {"type": "number"}
 TOOLS = {
-    "erpnext.search_customers": (search_customers, "read", "Find customers", _s({"query": S}, ["query"])),
-    "erpnext.customer_summary": (customer_summary, "read", "A customer's outstanding, overdue and last orders", _s({"customer": S}, ["customer"])),
-    "erpnext.search_items": (search_items, "read", "Find items", _s({"query": S, "limit": I}, ["query"])),
-    "erpnext.item_stock": (item_stock, "read", "Stock of one item per warehouse", _s({"item_code": S}, ["item_code"])),
-    "erpnext.order_status": (order_status, "read", "A sales order's status", _s({"sales_order": S}, ["sales_order"])),
-    "erpnext.list_invoices": (list_invoices, "read", "A customer's invoices", _s({"customer": S, "status": S}, ["customer"])),
-    "erpnext.invoice_share_link": (share_link, "read", "A share link to an invoice's PDF", _s({"invoice": S}, ["invoice"])),
-    "erpnext.list_quotations": (list_quotations, "read", "A customer's quotations", _s({"customer": S}, ["customer"])),
-    "erpnext.list_opportunities": (list_opportunities, "read", "Opportunities", _s({"customer": S})),
-    "erpnext.create_quotation": (create_quotation, "write", "Create a quotation", _s({"customer": S, "items": {"type": "array", "items": _s({"item_code": S, "qty": N}, ["item_code"])}}, ["customer", "items"])),
-    "erpnext.submit_sales_order": (submit_sales_order, "write", "Submit a sales order", _s({"sales_order": S}, ["sales_order"])),
-    "erpnext.cancel_sales_order": (cancel_sales_order, "write", "Cancel a sales order", _s({"sales_order": S}, ["sales_order"])),
-    "erpnext.create_lead": (create_lead, "write", "Create a lead", _s({"lead_name": S, "mobile_no": S, "email_id": S}, ["lead_name"])),
-    "erpnext.add_comment": (add_comment, "write", "Add a comment to a document", _s({"doctype": S, "name": S, "content": S}, ["doctype", "name", "content"])),
+	"erpnext.search_customers": (search_customers, "read", "Find customers", _s({"query": S}, ["query"])),
+	"erpnext.customer_summary": (
+		customer_summary,
+		"read",
+		"A customer's outstanding, overdue and last orders",
+		_s({"customer": S}, ["customer"]),
+	),
+	"erpnext.search_items": (search_items, "read", "Find items", _s({"query": S, "limit": I}, ["query"])),
+	"erpnext.item_stock": (
+		item_stock,
+		"read",
+		"Stock of one item per warehouse",
+		_s({"item_code": S}, ["item_code"]),
+	),
+	"erpnext.order_status": (
+		order_status,
+		"read",
+		"A sales order's status",
+		_s({"sales_order": S}, ["sales_order"]),
+	),
+	"erpnext.list_invoices": (
+		list_invoices,
+		"read",
+		"A customer's invoices",
+		_s({"customer": S, "status": S}, ["customer"]),
+	),
+	"erpnext.invoice_share_link": (
+		share_link,
+		"read",
+		"A share link to an invoice's PDF",
+		_s({"invoice": S}, ["invoice"]),
+	),
+	"erpnext.list_quotations": (
+		list_quotations,
+		"read",
+		"A customer's quotations",
+		_s({"customer": S}, ["customer"]),
+	),
+	"erpnext.list_opportunities": (list_opportunities, "read", "Opportunities", _s({"customer": S})),
+	"erpnext.create_quotation": (
+		create_quotation,
+		"write",
+		"Create a quotation",
+		_s(
+			{
+				"customer": S,
+				"items": {"type": "array", "items": _s({"item_code": S, "qty": N}, ["item_code"])},
+			},
+			["customer", "items"],
+		),
+	),
+	"erpnext.submit_sales_order": (
+		submit_sales_order,
+		"write",
+		"Submit a sales order",
+		_s({"sales_order": S}, ["sales_order"]),
+	),
+	"erpnext.cancel_sales_order": (
+		cancel_sales_order,
+		"write",
+		"Cancel a sales order",
+		_s({"sales_order": S}, ["sales_order"]),
+	),
+	"erpnext.create_lead": (
+		create_lead,
+		"write",
+		"Create a lead",
+		_s({"lead_name": S, "mobile_no": S, "email_id": S}, ["lead_name"]),
+	),
+	"erpnext.add_comment": (
+		add_comment,
+		"write",
+		"Add a comment to a document",
+		_s({"doctype": S, "name": S, "content": S}, ["doctype", "name", "content"]),
+	),
 }
 
 
 def _reply(payload, status=200):
-    # A raw JSON-RPC body, not Frappe's {"message": …} wrapper: MCP clients read it as is.
-    from werkzeug.wrappers import Response
+	# A raw JSON-RPC body, not Frappe's {"message": …} wrapper: MCP clients read it as is.
+	from werkzeug.wrappers import Response
 
-    return Response(json.dumps(payload, ensure_ascii=False, default=str), status=status, content_type="application/json")
+	return Response(
+		json.dumps(payload, ensure_ascii=False, default=str), status=status, content_type="application/json"
+	)
 
 
-@frappe.whitelist(allow_guest=True, methods=["POST"])
+# Guest by design: MCP clients send an API key, not a session. Without a valid key the call is
+# refused (401); with one, it runs as that key's user and with that user's permissions only.
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
 def handle():
-    user = _user_from_token()
-    if not user:
-        return _reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "unauthorized"}}, 401)
-    frappe.set_user(user)
-    try:
-        msg = json.loads(frappe.request.get_data(as_text=True) or "{}")
-    except ValueError:
-        return _reply({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, 400)
-    mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
-    if method == "initialize":
-        return _reply({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}}, "serverInfo": {"name": "hadir-erpnext", "version": "0.1.0"}}})
-    if method and method.startswith("notifications/"):
-        return _reply({}, 202)
-    if method == "tools/list":
-        return _reply({"jsonrpc": "2.0", "id": mid, "result": {"tools": [
-            {"name": n, "description": d, "inputSchema": schema, "annotations": {"readOnlyHint": kind == "read"}} for n, (_f, kind, d, schema) in TOOLS.items()]}})
-    if method == "tools/call":
-        tool = TOOLS.get(params.get("name"))
-        if not tool:
-            return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
-        try:
-            result = tool[0](params.get("arguments") or {})
-        except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError, KeyError, ValueError) as e:
-            frappe.db.rollback()
-            return _reply({"jsonrpc": "2.0", "id": mid, "result": {"isError": True, "content": [{"type": "text", "text": str(e)}]}})
-        return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, default=str)}]}})
-    return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})
+	user = _user_from_token()
+	if not user:
+		return _reply(
+			{"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "unauthorized"}}, 401
+		)
+	frappe.set_user(user)  # nosemgrep: frappe-setuser
+	try:
+		msg = json.loads(frappe.request.get_data(as_text=True) or "{}")
+	except ValueError:
+		return _reply(
+			{"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}, 400
+		)
+	mid, method, params = msg.get("id"), msg.get("method"), msg.get("params") or {}
+	if method == "initialize":
+		return _reply(
+			{
+				"jsonrpc": "2.0",
+				"id": mid,
+				"result": {
+					"protocolVersion": PROTOCOL,
+					"capabilities": {"tools": {}},
+					"serverInfo": {"name": "hadir-erpnext", "version": "0.1.0"},
+				},
+			}
+		)
+	if method and method.startswith("notifications/"):
+		return _reply({}, 202)
+	if method == "tools/list":
+		return _reply(
+			{
+				"jsonrpc": "2.0",
+				"id": mid,
+				"result": {
+					"tools": [
+						{
+							"name": n,
+							"description": d,
+							"inputSchema": schema,
+							"annotations": {"readOnlyHint": kind == "read"},
+						}
+						for n, (_f, kind, d, schema) in TOOLS.items()
+					]
+				},
+			}
+		)
+	if method == "tools/call":
+		tool = TOOLS.get(params.get("name"))
+		if not tool:
+			return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
+		try:
+			result = tool[0](params.get("arguments") or {})
+		except (
+			frappe.PermissionError,
+			frappe.ValidationError,
+			frappe.DoesNotExistError,
+			KeyError,
+			ValueError,
+		) as e:
+			frappe.db.rollback()
+			return _reply(
+				{
+					"jsonrpc": "2.0",
+					"id": mid,
+					"result": {"isError": True, "content": [{"type": "text", "text": str(e)}]},
+				}
+			)
+		return _reply(
+			{
+				"jsonrpc": "2.0",
+				"id": mid,
+				"result": {
+					"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, default=str)}]
+				},
+			}
+		)
+	return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})

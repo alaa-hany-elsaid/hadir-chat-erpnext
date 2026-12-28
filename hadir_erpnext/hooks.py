@@ -8,30 +8,43 @@ required_apps = ["erpnext"]
 
 # «WhatsApp» on the customer, the quotation, the sales order and the invoice.
 doctype_js = {
-    "Customer": "public/js/hadir_whatsapp.js",
-    "Quotation": "public/js/hadir_whatsapp.js",
-    "Sales Order": "public/js/hadir_whatsapp.js",
-    "Sales Invoice": "public/js/hadir_whatsapp.js",
+	"Customer": "public/js/hadir_whatsapp.js",
+	"Quotation": "public/js/hadir_whatsapp.js",
+	"Sales Order": "public/js/hadir_whatsapp.js",
+	"Sales Invoice": "public/js/hadir_whatsapp.js",
 }
 
 # The Sales Order payment field and the employee's opt-in. The two roles and the read-only
 # permissions are added at install with Frappe's add_permission (pairing.setup_roles), never as a
 # fixture of custom permissions, which would replace every standard role's permissions.
 fixtures = [
-    {"dt": "Custom Field", "filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_key_opt_in"]]]},
+	{
+		"dt": "Custom Field",
+		"filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_key_opt_in"]]],
+	},
 ]
 
 _hint = "hadir_erpnext.pairing.hint"
-_events = {"after_insert": _hint, "on_update": _hint, "on_submit": _hint, "on_cancel": _hint, "on_trash": _hint}
+_events = {
+	"after_insert": _hint,
+	"on_update": _hint,
+	"on_submit": _hint,
+	"on_cancel": _hint,
+	"on_trash": _hint,
+}
 doc_events = {
-    # New and changed customers become Hadir Chat contacts (when switched on); hints for the engine.
-    "Customer": {"after_insert": ["hadir_erpnext.pairing.queue_customer", _hint], "on_update": ["hadir_erpnext.pairing.queue_customer", _hint], "on_trash": _hint},
-    "Sales Order": {**_events, "before_save": "hadir_erpnext.api.set_payment_method"},
-    "Delivery Note": _events,
-    "Sales Invoice": _events,
-    "Payment Entry": _events,
-    "Quotation": _events,
-    "User": {"after_insert": _hint, "on_update": _hint, "validate": "hadir_erpnext.api.guard_opt_in"},
+	# New and changed customers become Hadir Chat contacts (when switched on); hints for the engine.
+	"Customer": {
+		"after_insert": ["hadir_erpnext.pairing.queue_customer", _hint],
+		"on_update": ["hadir_erpnext.pairing.queue_customer", _hint],
+		"on_trash": _hint,
+	},
+	"Sales Order": {**_events, "before_save": "hadir_erpnext.api.set_payment_method"},
+	"Delivery Note": _events,
+	"Sales Invoice": _events,
+	"Payment Entry": _events,
+	"Quotation": _events,
+	"User": {"after_insert": _hint, "on_update": _hint, "validate": "hadir_erpnext.api.guard_opt_in"},
 }
 
 scheduler_events = {"cron": {"*/15 * * * *": ["hadir_erpnext.pairing.heartbeat"]}}

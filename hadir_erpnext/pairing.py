@@ -7,6 +7,7 @@ site_config.json, `hadir_chat_engine_url`); the read-only role is added with Fra
 add_permission so standard roles keep their access; an employee key only after the employee opts
 in, never replacing a key the app did not make, and revoked on disconnect.
 """
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, get_url, now_datetime
@@ -15,8 +16,20 @@ from .hadir_client import HINT_TIMEOUT, HadirError, PairedClient, hadir_base, pa
 
 AI_ROLE = "Hadir AI Read"
 SEND_ROLE = "Hadir Send WhatsApp"
-AI_DOCTYPES = ["Item", "Website Item", "Item Price", "Bin", "Sales Order", "Delivery Note", "Sales Invoice", "Quotation",
-               "Customer", "Contact", "Currency", "Company"]
+AI_DOCTYPES = [
+	"Item",
+	"Website Item",
+	"Item Price",
+	"Bin",
+	"Sales Order",
+	"Delivery Note",
+	"Sales Invoice",
+	"Quotation",
+	"Customer",
+	"Contact",
+	"Currency",
+	"Company",
+]
 RETRY_KEY = "hadir_contact_retry"
 ROTATE_DAYS = 90
 MEMBERS_PER_CALL = 500
@@ -24,353 +37,452 @@ EVENTS_PER_CALL = 100
 AI_USER = "hadir.ai@hadir.invalid"
 BOT_USER = "hadir.bot@hadir.invalid"
 SKIP_USERS = {"Administrator", "Guest", AI_USER, BOT_USER}
-EVENT_DOCTYPES = ["Sales Order", "Delivery Note", "Sales Invoice", "Payment Entry", "Quotation", "Customer", "User"]
+EVENT_DOCTYPES = [
+	"Sales Order",
+	"Delivery Note",
+	"Sales Invoice",
+	"Payment Entry",
+	"Quotation",
+	"Customer",
+	"User",
+]
 
 
 def settings():
-    return frappe.get_single("Hadir Settings")
+	return frappe.get_single("Hadir Settings")
 
 
 def is_paired():
-    s = settings()
-    return bool(s.pairing_id and s.get_password("pairing_secret", raise_exception=False))
+	s = settings()
+	return bool(s.pairing_id and s.get_password("pairing_secret", raise_exception=False))
 
 
 def engine_url():
-    return hadir_base(None, frappe.conf.get("hadir_chat_engine_url"))
+	return hadir_base(None, frappe.conf.get("hadir_chat_engine_url"))
 
 
 def api_base():
-    return hadir_base(None, frappe.conf.get("hadir_chat_engine_url"), "/api/v1/hadir")
+	return hadir_base(None, frappe.conf.get("hadir_chat_engine_url"), "/api/v1/hadir")
 
 
 def client():
-    s = settings()
-    return PairedClient(engine_url(), s.pairing_id, s.get_password("pairing_secret", raise_exception=False))
+	s = settings()
+	return PairedClient(engine_url(), s.pairing_id, s.get_password("pairing_secret", raise_exception=False))
 
 
 # ---------------------------------------------------------------- install
 def setup_roles():
-    """after_install / after_migrate: the two roles, and read on the listed doctypes for «Hadir AI Read»
-    with Frappe's own add_permission, which first copies a doctype's standard permissions, so every
-    other role keeps exactly what it had."""
-    from frappe.permissions import add_permission
+	"""after_install / after_migrate: the two roles, and read on the listed doctypes for «Hadir AI Read»
+	with Frappe's own add_permission, which first copies a doctype's standard permissions, so every
+	other role keeps exactly what it had."""
+	from frappe.permissions import add_permission
 
-    for role in (AI_ROLE, SEND_ROLE):
-        if not frappe.db.exists("Role", role):
-            frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
-    for doctype in AI_DOCTYPES:
-        if frappe.db.exists("DocType", doctype) and not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": AI_ROLE, "permlevel": 0}):
-            add_permission(doctype, AI_ROLE, 0)       # read only (its default ptype)
+	for role in (AI_ROLE, SEND_ROLE):
+		if not frappe.db.exists("Role", role):
+			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
+				ignore_permissions=True
+			)
+	for doctype in AI_DOCTYPES:
+		if frappe.db.exists("DocType", doctype) and not frappe.db.exists(
+			"Custom DocPerm", {"parent": doctype, "role": AI_ROLE, "permlevel": 0}
+		):
+			add_permission(doctype, AI_ROLE, 0)  # read only (its default ptype)
 
 
 def after_install():
-    setup_roles()
-    heartbeat()
+	setup_roles()
+	heartbeat()
 
 
 def _versions():
-    from frappe.utils.change_log import get_versions
+	from frappe.utils.change_log import get_versions
 
-    return {app: info.get("version") for app, info in get_versions().items()}
+	return {app: info.get("version") for app, info in get_versions().items()}
 
 
 def _app_version():
-    from hadir_erpnext import __version__
+	from hadir_erpnext import __version__
 
-    return __version__
+	return __version__
 
 
 def _mcp():
-    return {"url": get_url("/api/method/hadir_erpnext.mcp.handle"), "protocol": "2025-06-18"}
+	return {"url": get_url("/api/method/hadir_erpnext.mcp.handle"), "protocol": "2025-06-18"}
 
 
 # ---------------------------------------------------------------- technical users and keys
 def _technical_user(email, first_name, roles, role_key):
-    if frappe.db.exists("User", email):
-        if not frappe.db.exists("Hadir Member Key", {"user": email, "role": role_key}):
-            frappe.throw(_("A user {0} already exists and was not made by this app. Remove it, then pair again.").format(email))
-        user = frappe.get_doc("User", email)
-        user.enabled = 1
-    else:
-        user = frappe.get_doc({"doctype": "User", "email": email, "first_name": first_name, "user_type": "System User",
-                               "send_welcome_email": 0})
-    user.set("roles", [])
-    for role in roles:
-        if frappe.db.exists("Role", role):
-            user.append("roles", {"role": role})
-    user.flags.ignore_permissions = True
-    user.save()
-    if not frappe.db.exists("Hadir Member Key", {"user": user.name, "role": role_key}):
-        _record(user.name, role_key, "pending")     # marks the user as the app's own, by name
-    return user.name
+	if frappe.db.exists("User", email):
+		if not frappe.db.exists("Hadir Member Key", {"user": email, "role": role_key}):
+			frappe.throw(
+				_(
+					"A user {0} already exists and was not made by this app. Remove it, then pair again."
+				).format(email)
+			)
+		user = frappe.get_doc("User", email)
+		user.enabled = 1
+	else:
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": first_name,
+				"user_type": "System User",
+				"send_welcome_email": 0,
+			}
+		)
+	user.set("roles", [])
+	for role in roles:
+		if frappe.db.exists("Role", role):
+			user.append("roles", {"role": role})
+	user.flags.ignore_permissions = True
+	user.save()
+	if not frappe.db.exists("Hadir Member Key", {"user": user.name, "role": role_key}):
+		_record(user.name, role_key, "pending")  # marks the user as the app's own, by name
+	return user.name
 
 
 def _ai_user():
-    return _technical_user(AI_USER, "Hadir AI", [AI_ROLE], "ai")
+	return _technical_user(AI_USER, "Hadir AI", [AI_ROLE], "ai")
 
 
 def _bot_user():
-    return _technical_user(BOT_USER, "Hadir Chat", ["Sales User", "Stock User", "Accounts User"], "automation")
+	return _technical_user(
+		BOT_USER, "Hadir Chat", ["Sales User", "Stock User", "Accounts User"], "automation"
+	)
 
 
 def _made_by_app(user):
-    return bool(frappe.db.exists("Hadir Member Key", {"user": user, "made_by_app": 1}))
+	return bool(frappe.db.exists("Hadir Member Key", {"user": user, "made_by_app": 1}))
 
 
 def _revoke(user):
-    """Really revoke a key this app made. Frappe keeps the secret in its own encrypted
-    password table (__Auth), not in the User column, so it is removed there with Frappe's own API;
-    the key name is cleared too, so the user has no key at all and a later opt-in makes a new one."""
-    from frappe.utils.password import remove_encrypted_password
+	"""Really revoke a key this app made. Frappe keeps the secret in its own encrypted
+	password table (__Auth), not in the User column, so it is removed there with Frappe's own API;
+	the key name is cleared too, so the user has no key at all and a later opt-in makes a new one."""
+	from frappe.utils.password import remove_encrypted_password
 
-    if frappe.db.exists("User", user):
-        remove_encrypted_password("User", user, "api_secret")
-        frappe.db.set_value("User", user, {"api_key": None, "api_secret": None}, update_modified=False)
+	if frappe.db.exists("User", user):
+		remove_encrypted_password("User", user, "api_secret")
+		frappe.db.set_value("User", user, {"api_key": None, "api_secret": None}, update_modified=False)
 
 
 def _keys(user):
-    """A new key pair for `user`: Frappe keeps ONE secret per user, so the old one ends at once."""
-    from frappe.core.doctype.user.user import generate_keys
+	"""A new key pair for `user`: Frappe keeps ONE secret per user, so the old one ends at once."""
+	from frappe.core.doctype.user.user import generate_keys
 
-    secret = generate_keys(user)["api_secret"]
-    return frappe.db.get_value("User", user, "api_key"), secret
+	secret = generate_keys(user)["api_secret"]
+	return frappe.db.get_value("User", user, "api_key"), secret
 
 
 def _record(user, role, status):
-    name = frappe.db.get_value("Hadir Member Key", {"user": user, "role": role})
-    values = {"generated_on": now_datetime(), "next_rotation": add_days(now_datetime(), ROTATE_DAYS), "status": status, "made_by_app": 1}
-    if name:
-        frappe.db.set_value("Hadir Member Key", name, values)
-    else:
-        frappe.get_doc({"doctype": "Hadir Member Key", "user": user, "role": role, **values}).insert(ignore_permissions=True)
+	name = frappe.db.get_value("Hadir Member Key", {"user": user, "role": role})
+	values = {
+		"generated_on": now_datetime(),
+		"next_rotation": add_days(now_datetime(), ROTATE_DAYS),
+		"status": status,
+		"made_by_app": 1,
+	}
+	if name:
+		frappe.db.set_value("Hadir Member Key", name, values)
+	else:
+		frappe.get_doc({"doctype": "Hadir Member Key", "user": user, "role": role, **values}).insert(
+			ignore_permissions=True
+		)
 
 
 def _due(user, role):
-    nxt = frappe.db.get_value("Hadir Member Key", {"user": user, "role": role}, "next_rotation")
-    return not nxt or nxt <= now_datetime()
+	nxt = frappe.db.get_value("Hadir Member Key", {"user": user, "role": role}, "next_rotation")
+	return not nxt or nxt <= now_datetime()
 
 
 # ---------------------------------------------------------------- pairing
 def do_pair(code):
-    frappe.only_for("System Manager")
-    code = (code or "").strip().upper()
-    if not code.startswith("HEP-"):
-        frappe.throw(_("Paste the pairing code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."))
-    s = settings()
-    base = engine_url()
-    ai, bot = _ai_user(), _bot_user()
-    ai_key, ai_secret = _keys(ai)
-    bot_key, bot_secret = _keys(bot)
-    company = frappe.defaults.get_global_default("company") or frappe.db.get_single_value("Global Defaults", "default_company")
-    payload = {
-        "code": code, "base_url": get_url(), "versions": _versions(), "app_version": _app_version(),
-        "apps": frappe.get_installed_apps(),
-        "company": {"name": company, "currency": frappe.db.get_value("Company", company, "default_currency") if company else None},
-        "credentials": {"ai": {"user": ai, "api_key": ai_key, "api_secret": ai_secret},
-                        "automation": {"user": bot, "api_key": bot_key, "api_secret": bot_secret}},
-        "mcp": _mcp(),
-    }
-    try:
-        answer = pair(base, payload)
-    except HadirError as e:
-        _revoke(ai)
-        _revoke(bot)
-        messages = {"code_invalid": _("The code is unknown, expired or already used. Make a new one in Hadir Chat."),
-                    "not_available": _("ERPNext is not available on this Hadir Chat workspace yet."),
-                    "credentials_refused": _("Hadir Chat could not sign in with the keys this app made.")}
-        frappe.throw(messages.get(e.code, _("Hadir Chat refused the pairing: {0}").format(e)))
-    s.engine_url, s.pairing_id, s.events_url, s.paired, s.pairing_code = base, answer.get("pairing_id"), answer.get("events_url"), 1, None
-    s.pairing_secret = answer.get("secret")
-    s.flags.ignore_permissions = True
-    s.save()
-    _record(ai, "ai", "stored")
-    _record(bot, "automation", "stored")
-    push_members(first=True)
-    return answer.get("account") or {}
+	frappe.only_for("System Manager")
+	code = (code or "").strip().upper()
+	if not code.startswith("HEP-"):
+		frappe.throw(
+			_("Paste the pairing code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»).")
+		)
+	s = settings()
+	base = engine_url()
+	ai, bot = _ai_user(), _bot_user()
+	ai_key, ai_secret = _keys(ai)
+	bot_key, bot_secret = _keys(bot)
+	company = frappe.defaults.get_global_default("company") or frappe.db.get_single_value(
+		"Global Defaults", "default_company"
+	)
+	payload = {
+		"code": code,
+		"base_url": get_url(),
+		"versions": _versions(),
+		"app_version": _app_version(),
+		"apps": frappe.get_installed_apps(),
+		"company": {
+			"name": company,
+			"currency": frappe.db.get_value("Company", company, "default_currency") if company else None,
+		},
+		"credentials": {
+			"ai": {"user": ai, "api_key": ai_key, "api_secret": ai_secret},
+			"automation": {"user": bot, "api_key": bot_key, "api_secret": bot_secret},
+		},
+		"mcp": _mcp(),
+	}
+	try:
+		answer = pair(base, payload)
+	except HadirError as e:
+		_revoke(ai)
+		_revoke(bot)
+		messages = {
+			"code_invalid": _("The code is unknown, expired or already used. Make a new one in Hadir Chat."),
+			"not_available": _("ERPNext is not available on this Hadir Chat workspace yet."),
+			"credentials_refused": _("Hadir Chat could not sign in with the keys this app made."),
+		}
+		frappe.throw(messages.get(e.code, _("Hadir Chat refused the pairing: {0}").format(str(e))))
+	s.engine_url, s.pairing_id, s.events_url, s.paired, s.pairing_code = (
+		base,
+		answer.get("pairing_id"),
+		answer.get("events_url"),
+		1,
+		None,
+	)
+	s.pairing_secret = answer.get("secret")
+	s.flags.ignore_permissions = True
+	s.save()
+	_record(ai, "ai", "stored")
+	_record(bot, "automation", "stored")
+	push_members(first=True)
+	return answer.get("account") or {}
 
 
 def do_unpair():
-    frappe.only_for("System Manager")
-    try:
-        if is_paired():
-            client().request("DELETE", "/api/v1/hadir/erpnext/pair")
-    except HadirError as e:
-        frappe.log_error(title="Hadir Chat unpair", message=str(e))
-    # Whatever Hadir answered: every secret this app made is cleared, employees' included
-    # (the app made those only after the employee opted in, and never over a key it did not make).
-    for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
-        _revoke(user)
-    for user in (AI_USER, BOT_USER):
-        if frappe.db.exists("User", user):
-            _revoke(user)
-            frappe.db.set_value("User", user, "enabled", 0)
-    # Rows kept for the two technical users, so a later pairing knows the app made them.
-    frappe.db.delete("Hadir Member Key", {"role": "member"})
-    s = settings()
-    s.pairing_id = s.events_url = None
-    s.pairing_secret = None
-    s.paired = 0
-    s.flags.ignore_permissions = True
-    s.save()
+	frappe.only_for("System Manager")
+	try:
+		if is_paired():
+			client().request("DELETE", "/api/v1/hadir/erpnext/pair")
+	except HadirError as e:
+		frappe.log_error(title="Hadir Chat unpair", message=str(e))
+	# Whatever Hadir answered: every secret this app made is cleared, employees' included
+	# (the app made those only after the employee opted in, and never over a key it did not make).
+	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
+		_revoke(user)
+	for user in (AI_USER, BOT_USER):
+		if frappe.db.exists("User", user):
+			_revoke(user)
+			frappe.db.set_value("User", user, "enabled", 0)
+	# Rows kept for the two technical users, so a later pairing knows the app made them.
+	frappe.db.delete("Hadir Member Key", {"role": "member"})
+	s = settings()
+	s.pairing_id = s.events_url = None
+	s.pairing_secret = None
+	s.paired = 0
+	s.flags.ignore_permissions = True
+	s.save()
 
 
 # ---------------------------------------------------------------- members
 def _member_row(user):
-    return {"external_user_id": user.name, "email": user.email, "full_name": user.full_name, "enabled": bool(user.enabled),
-            "user_type": user.user_type}
+	return {
+		"external_user_id": user.name,
+		"email": user.email,
+		"full_name": user.full_name,
+		"enabled": bool(user.enabled),
+		"user_type": user.user_type,
+	}
 
 
 def push_members(users=None, first=False):
-    if not is_paired():
-        return
-    if users is None:
-        filters = {"user_type": "System User"}
-        if not first:
-            filters["enabled"] = 1
-        users = frappe.get_all("User", filters=filters, fields=["name", "email", "full_name", "enabled", "user_type", "hadir_key_opt_in"])
-    users = [u for u in users if u.name not in SKIP_USERS and u.user_type == "System User"]
-    for i in range(0, len(users), MEMBERS_PER_CALL):
-        chunk = users[i:i + MEMBERS_PER_CALL]
-        answer = client().request("PUT", "/api/v1/hadir/erpnext/members", {"members": [_member_row(u) for u in chunk]})
-        by_name = {u.name: u for u in chunk}
-        for row in answer.get("members") or []:
-            user = by_name.get(row.get("external_user_id"))
-            if not user:
-                continue
-            if row.get("status") == "linked" and user.enabled and user.get("hadir_key_opt_in"):
-                push_member_key(user.name)
-            elif row.get("status") == "unlinked" or not user.enabled or not user.get("hadir_key_opt_in"):
-                forget_member(user.name)
+	if not is_paired():
+		return
+	if users is None:
+		filters = {"user_type": "System User"}
+		if not first:
+			filters["enabled"] = 1
+		users = frappe.get_all(
+			"User",
+			filters=filters,
+			fields=["name", "email", "full_name", "enabled", "user_type", "hadir_key_opt_in"],
+		)
+	users = [u for u in users if u.name not in SKIP_USERS and u.user_type == "System User"]
+	for i in range(0, len(users), MEMBERS_PER_CALL):
+		chunk = users[i : i + MEMBERS_PER_CALL]
+		answer = client().request(
+			"PUT", "/api/v1/hadir/erpnext/members", {"members": [_member_row(u) for u in chunk]}
+		)
+		by_name = {u.name: u for u in chunk}
+		for row in answer.get("members") or []:
+			user = by_name.get(row.get("external_user_id"))
+			if not user:
+				continue
+			if row.get("status") == "linked" and user.enabled and user.get("hadir_key_opt_in"):
+				push_member_key(user.name)
+			elif row.get("status") == "unlinked" or not user.enabled or not user.get("hadir_key_opt_in"):
+				forget_member(user.name)
 
 
 def forget_member(user):
-    """Revoke a member key the app made, and forget it."""
-    if frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1}):
-        _revoke(user)
-    frappe.db.delete("Hadir Member Key", {"user": user, "role": "member"})
+	"""Revoke a member key the app made, and forget it."""
+	if frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1}):
+		_revoke(user)
+	frappe.db.delete("Hadir Member Key", {"user": user, "role": "member"})
 
 
 def push_member_key(user, force=False):
-    if not frappe.db.get_value("User", user, "hadir_key_opt_in"):
-        return
-    ours = frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1})
-    if not ours and frappe.db.get_value("User", user, "api_key"):
-        # A key someone else made (another tool uses it): never replaced.
-        frappe.log_error(title="Hadir Chat employee key", message=f"{user} already has an API key the app did not make; not replaced.")
-        return
-    if not force and ours and not _due(user, "member"):
-        return
-    api_key, api_secret = _keys(user)          # the old secret ends now; push the new pair in the same job
-    try:
-        answer = client().request("PUT", f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/credential",
-                                  {"api_key": api_key, "api_secret": api_secret,
-                                   "expires_at": add_days(now_datetime(), ROTATE_DAYS).isoformat()})
-    except HadirError:
-        _revoke(user)                          # never left valid when Hadir did not take it
-        raise
-    if answer.get("status") != "stored":
-        _revoke(user)
-    _record(user, "member", answer.get("status") or "pending")
+	if not frappe.db.get_value("User", user, "hadir_key_opt_in"):
+		return
+	ours = frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1})
+	if not ours and frappe.db.get_value("User", user, "api_key"):
+		# A key someone else made (another tool uses it): never replaced.
+		frappe.log_error(
+			title="Hadir Chat employee key",
+			message=f"{user} already has an API key the app did not make; not replaced.",
+		)
+		return
+	if not force and ours and not _due(user, "member"):
+		return
+	api_key, api_secret = _keys(user)  # the old secret ends now; push the new pair in the same job
+	try:
+		answer = client().request(
+			"PUT",
+			f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/credential",
+			{
+				"api_key": api_key,
+				"api_secret": api_secret,
+				"expires_at": add_days(now_datetime(), ROTATE_DAYS).isoformat(),
+			},
+		)
+	except HadirError:
+		_revoke(user)  # never left valid when Hadir did not take it
+		raise
+	if answer.get("status") != "stored":
+		_revoke(user)
+	_record(user, "member", answer.get("status") or "pending")
 
 
 def _rotate_company_keys():
-    body = {}
-    for role, getter in (("ai", _ai_user), ("automation", _bot_user)):
-        user = getter()
-        if _due(user, role):
-            api_key, api_secret = _keys(user)
-            body[role] = {"user": user, "api_key": api_key, "api_secret": api_secret}
-    if body:
-        try:
-            answer = client().request("PUT", "/api/v1/hadir/erpnext/company_credentials", body)
-        except HadirError:
-            for value in body.values():
-                _revoke(value["user"])
-            raise
-        for role, value in body.items():
-            if answer.get("status") != "stored":
-                _revoke(value["user"])
-            _record(value["user"], role, answer.get("status") or "pending")
+	body = {}
+	for role, getter in (("ai", _ai_user), ("automation", _bot_user)):
+		user = getter()
+		if _due(user, role):
+			api_key, api_secret = _keys(user)
+			body[role] = {"user": user, "api_key": api_key, "api_secret": api_secret}
+	if body:
+		try:
+			answer = client().request("PUT", "/api/v1/hadir/erpnext/company_credentials", body)
+		except HadirError:
+			for value in body.values():
+				_revoke(value["user"])
+			raise
+		for role, value in body.items():
+			if answer.get("status") != "stored":
+				_revoke(value["user"])
+			_record(value["user"], role, answer.get("status") or "pending")
 
 
 # ---------------------------------------------------------------- heartbeat (scheduler, */15)
 def heartbeat():
-    retry_contacts()
-    if not is_paired():
-        return
-    try:
-        answer = client().request("POST", "/api/v1/hadir/erpnext/heartbeat",
-                                  {"versions": _versions(), "app_version": _app_version(), "apps": frappe.get_installed_apps(), "mcp": _mcp()})
-        if answer.get("sync_members"):
-            push_members(first=True)
-        _rotate_company_keys()
-        for row in frappe.get_all("Hadir Member Key", filters={"role": "member"}, fields=["user", "status", "next_rotation"]):
-            if not frappe.db.get_value("User", row.user, "hadir_key_opt_in"):
-                forget_member(row.user)
-            elif row.status != "stored" or not row.next_rotation or row.next_rotation <= now_datetime():
-                push_member_key(row.user, force=True)
-    except HadirError as e:
-        # Logged, not raised: the next run tries again.
-        frappe.log_error(title="Hadir Chat heartbeat", message=str(e))
+	retry_contacts()
+	if not is_paired():
+		return
+	try:
+		answer = client().request(
+			"POST",
+			"/api/v1/hadir/erpnext/heartbeat",
+			{
+				"versions": _versions(),
+				"app_version": _app_version(),
+				"apps": frappe.get_installed_apps(),
+				"mcp": _mcp(),
+			},
+		)
+		if answer.get("sync_members"):
+			push_members(first=True)
+		_rotate_company_keys()
+		for row in frappe.get_all(
+			"Hadir Member Key", filters={"role": "member"}, fields=["user", "status", "next_rotation"]
+		):
+			if not frappe.db.get_value("User", row.user, "hadir_key_opt_in"):
+				forget_member(row.user)
+			elif row.status != "stored" or not row.next_rotation or row.next_rotation <= now_datetime():
+				push_member_key(row.user, force=True)
+	except HadirError as e:
+		# Logged, not raised: the next run tries again.
+		frappe.log_error(title="Hadir Chat heartbeat", message=str(e))
 
 
 # ---------------------------------------------------------------- doc-event hints (after commit)
 def hint(doc, method=None):
-    if doc.doctype not in EVENT_DOCTYPES or not is_paired():
-        return
-    if doc.doctype == "User" and (doc.name in SKIP_USERS or doc.user_type != "System User"):
-        return
-    frappe.enqueue("hadir_erpnext.pairing.send_hints", queue="short", enqueue_after_commit=True,
-                   events=[{"doctype": doc.doctype, "name": doc.name, "event": method, "modified": str(doc.modified)}])
+	if doc.doctype not in EVENT_DOCTYPES or not is_paired():
+		return
+	if doc.doctype == "User" and (doc.name in SKIP_USERS or doc.user_type != "System User"):
+		return
+	frappe.enqueue(
+		"hadir_erpnext.pairing.send_hints",
+		queue="short",
+		enqueue_after_commit=True,
+		events=[{"doctype": doc.doctype, "name": doc.name, "event": method, "modified": str(doc.modified)}],
+	)
 
 
 def send_hints(events):
-    try:
-        for i in range(0, len(events), EVENTS_PER_CALL):
-            client().request("POST", "/api/v1/hadir/erpnext/events", {"events": events[i:i + EVENTS_PER_CALL]}, timeout=HINT_TIMEOUT)
-    except HadirError as e:
-        # Best effort: the engine also polls by `modified` every 5 minutes.
-        frappe.log_error(title="Hadir Chat event hint", message=str(e))
+	try:
+		for i in range(0, len(events), EVENTS_PER_CALL):
+			client().request(
+				"POST",
+				"/api/v1/hadir/erpnext/events",
+				{"events": events[i : i + EVENTS_PER_CALL]},
+				timeout=HINT_TIMEOUT,
+			)
+	except HadirError as e:
+		# Best effort: the engine also polls by `modified` every 5 minutes.
+		frappe.log_error(title="Hadir Chat event hint", message=str(e))
 
 
 # ---------------------------------------------------------------- customers after commit
 def queue_customer(doc, method=None):
-    """Customer after_insert / on_update: sent after the commit, so saving never waits for Hadir."""
-    if not settings().sync_contacts:
-        return
-    if not (doc.get("mobile_no") or doc.get("phone") or doc.get("email_id")):
-        return
-    frappe.enqueue("hadir_erpnext.pairing.send_customer", queue="short", enqueue_after_commit=True, name=doc.name)
+	"""Customer after_insert / on_update: sent after the commit, so saving never waits for Hadir."""
+	if not settings().sync_contacts:
+		return
+	if not (doc.get("mobile_no") or doc.get("phone") or doc.get("email_id")):
+		return
+	frappe.enqueue(
+		"hadir_erpnext.pairing.send_customer", queue="short", enqueue_after_commit=True, name=doc.name
+	)
 
 
 def send_customer(name):
-    from .api import _client
+	from .api import _client
 
-    doc = frappe.get_doc("Customer", name)
-    try:
-        _client().upsert_contact(name=doc.customer_name, phone=doc.get("mobile_no") or doc.get("phone"), email=doc.get("email_id"),
-                                 identifier=f"erpnext-customer-{doc.name}")
-        frappe.cache().srem(RETRY_KEY, name)
-    except HadirError as e:
-        frappe.cache().sadd(RETRY_KEY, name)   # the 15-minute job tries again
-        frappe.log_error(title="Hadir Chat contact push", message=str(e))
+	doc = frappe.get_doc("Customer", name)
+	try:
+		_client().upsert_contact(
+			name=doc.customer_name,
+			phone=doc.get("mobile_no") or doc.get("phone"),
+			email=doc.get("email_id"),
+			identifier=f"erpnext-customer-{doc.name}",
+		)
+		frappe.cache().srem(RETRY_KEY, name)
+	except HadirError as e:
+		frappe.cache().sadd(RETRY_KEY, name)  # the 15-minute job tries again
+		frappe.log_error(title="Hadir Chat contact push", message=str(e))
 
 
 def retry_contacts():
-    names = [n.decode() if isinstance(n, bytes) else n for n in (frappe.cache().smembers(RETRY_KEY) or [])][:200]
-    for name in names:
-        if frappe.db.exists("Customer", name):
-            send_customer(name)
-        else:
-            frappe.cache().srem(RETRY_KEY, name)
+	names = [n.decode() if isinstance(n, bytes) else n for n in (frappe.cache().smembers(RETRY_KEY) or [])][
+		:200
+	]
+	for name in names:
+		if frappe.db.exists("Customer", name):
+			send_customer(name)
+		else:
+			frappe.cache().srem(RETRY_KEY, name)
 
 
 def before_uninstall():
-    """Uninstall: every secret the app made is cleared and its users switched off."""
-    for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
-        _revoke(user)
-    for user in (AI_USER, BOT_USER):
-        if frappe.db.exists("User", user):
-            _revoke(user)
-            frappe.db.set_value("User", user, "enabled", 0)
+	"""Uninstall: every secret the app made is cleared and its users switched off."""
+	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
+		_revoke(user)
+	for user in (AI_USER, BOT_USER):
+		if frappe.db.exists("User", user):
+			_revoke(user)
+			frappe.db.set_value("User", user, "enabled", 0)
