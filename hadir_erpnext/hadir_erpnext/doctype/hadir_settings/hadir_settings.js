@@ -1,6 +1,30 @@
 // «Hadir Settings»: connect with the code from Hadir Chat, and one switch for the chat on the website.
+// The connection as a status line, like Odoo (owner, 2026-12-29): not a checkbox merchants could think they can untick.
+const hadirConnectionStatus = (frm) => {
+	const field = frm.get_field("connection_status");
+	if (!field) return;
+	if (frm.doc.paired) {
+		field.$wrapper.html(
+			`<div class="d-flex align-items-center gap-2 mb-2"><span class="text-success fw-bold">${__("✓ Connected to Hadir Chat")}</span>` +
+				`<button type="button" class="btn btn-xs btn-default text-danger hadir-disconnect">${__("Disconnect")}</button></div>`
+		);
+		field.$wrapper.find(".hadir-disconnect").on("click", () =>
+			frappe.confirm(
+				__("Disconnect ERPNext from Hadir Chat? Customer notifications and the chat on your website stop until you connect again."),
+				async () => {
+					await frappe.call({ method: "hadir_erpnext.api.unpair", type: "POST" });
+					frm.reload_doc();
+				}
+			)
+		);
+	} else {
+		field.$wrapper.html(`<div class="text-muted mb-2">${__("Not connected: paste the code from Hadir Chat.")}</div>`);
+	}
+};
+
 frappe.ui.form.on("Hadir Settings", {
 	async refresh(frm) {
+		hadirConnectionStatus(frm);
 		if (!frm.doc.paired) {
 			frm.add_custom_button(__("Connect"), async () => {
 				if (!frm.doc.pairing_code)
@@ -35,15 +59,6 @@ frappe.ui.form.on("Hadir Settings", {
 					indicator: "green",
 				});
 			},
-			__("Advanced")
-		);
-		frm.add_custom_button(
-			__("Disconnect"),
-			() =>
-				frappe.confirm(__("Disconnect ERPNext from Hadir Chat?"), async () => {
-					await frappe.call({ method: "hadir_erpnext.api.unpair", type: "POST" });
-					frm.reload_doc();
-				}),
 			__("Advanced")
 		);
 		// The website channel is asked for only when there are several; the only one is used by itself.

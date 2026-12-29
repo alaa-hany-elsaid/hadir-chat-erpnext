@@ -5,6 +5,7 @@
  "engine": "InnoDB",
  "field_order": [
   "pairing_section",
+  "connection_status",
   "paired",
   "pairing_code",
   "widget_enabled",
@@ -38,10 +39,15 @@
    "label": "Hadir Chat"
   },
   {
+   "fieldname": "connection_status",
+   "fieldtype": "HTML"
+  },
+  {
    "fieldname": "paired",
    "fieldtype": "Check",
    "label": "Connected to Hadir Chat",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "pairing_code",

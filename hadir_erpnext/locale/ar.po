@@ -416,3 +416,15 @@ msgstr "رقم واتساب العميل"
 #: hadir_erpnext/public/js/hadir_links.js
 msgid "Valid until the end of {0}. Send it with the WhatsApp button."
 msgstr "الرابط صالح حتى نهاية يوم {0}. أرسله بزر واتساب."
+
+#: hadir_erpnext/doctype/hadir_settings/hadir_settings.js
+msgid "✓ Connected to Hadir Chat"
+msgstr "✓ مربوط بحاضر شات"
+
+#: hadir_erpnext/doctype/hadir_settings/hadir_settings.js
+msgid "Not connected: paste the code from Hadir Chat."
+msgstr "غير مربوط، الصق الرمز من حاضر شات."
+
+#: hadir_erpnext/doctype/hadir_settings/hadir_settings.js
+msgid "Disconnect ERPNext from Hadir Chat? Customer notifications and the chat on your website stop until you connect again."
+msgstr "فصل ERPNext عن حاضر شات؟ تتوقف إشعارات العملاء والمحادثة في موقعك حتى تربط من جديد."
