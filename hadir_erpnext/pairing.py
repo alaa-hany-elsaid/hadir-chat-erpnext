@@ -206,6 +206,14 @@ def _companies():
 	]
 
 
+def _default_company():
+	"""The site's default company (Global Defaults, else the first one), with its currency (contract A4)."""
+	name = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name", order_by="name")
+	if not name:
+		return None
+	return {"name": name, "currency": frappe.db.get_value("Company", name, "default_currency")}
+
+
 def _mcp():
 	return {"url": get_url("/api/method/hadir_erpnext.mcp.handle"), "protocol": "2025-06-18"}
 
@@ -336,6 +344,7 @@ def do_pair(code):
 			"currency": frappe.db.get_value("Company", company, "default_currency") if company else None,
 		},
 		"companies": _companies(),
+		"company": _default_company(),
 		"time_zone": _time_zone(),
 		"credentials": {
 			"ai": {"user": ai, "api_key": ai_key, "api_secret": ai_secret},
@@ -671,6 +680,7 @@ def heartbeat():
 				"mcp": _mcp(),
 				"time_zone": _time_zone(),
 				"companies": _companies(),
+				"company": _default_company(),
 			},
 		)
 		store_engine_settings(answer.get("settings"))
