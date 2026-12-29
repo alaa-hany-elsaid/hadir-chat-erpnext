@@ -4,10 +4,12 @@
 // PDF from ERPNext's own print format. Connected without the code: the previous way (a pasted access key).
 const HADIR_DOC_DOCTYPES = ["Sales Invoice", "Sales Order", "Quotation", "Delivery Note", "POS Invoice"];
 
-const hadirSendThroughPairing = (frm, options) => {
+const hadirSendThroughPairing = (frm, options, to) => {
 	const d = new frappe.ui.Dialog({
 		title: __("Send WhatsApp"),
 		fields: [
+			{ fieldname: "to_name", fieldtype: "Data", label: __("Send to"), read_only: 1, default: (to && to.name) || "" },
+			{ fieldname: "to_phone", fieldtype: "Data", label: __("The customer's WhatsApp number"), read_only: 1, default: (to && to.phone) || "" },
 			{ fieldname: "option", fieldtype: "Select", label: __("Send"), options: options, reqd: 1,
 			  default: options.length ? (options[0].value !== undefined ? options[0].value : options[0]) : "" },
 			{
@@ -106,7 +108,10 @@ const hadirWhatsapp = (frm) => {
 		return;
 	frm.add_custom_button(__("WhatsApp"), async () => {
 		const opts = (await frappe.call({ method: "hadir_erpnext.api.send_options", type: "GET" })).message || {};
-		if (opts.paired) return hadirSendThroughPairing(frm, opts.options || []);
+		if (opts.paired) {
+			const to = (await frappe.call({ method: "hadir_erpnext.api.send_recipient", type: "GET", args: { doctype: frm.doctype, name: frm.doc.name } })).message || {};
+			return hadirSendThroughPairing(frm, opts.options || [], to);
+		}
 		return hadirSendWithKey(frm);
 	});
 };

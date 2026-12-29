@@ -38,9 +38,10 @@ def hadir_base(url, test_url=None, suffix=""):
 
 
 class HadirError(Exception):
-	def __init__(self, status, code, message):
+	def __init__(self, status, code, message, details=None):
 		super().__init__(message or code or f"HTTP {status}")
 		self.status, self.code = status, code
+		self.details = details if isinstance(details, dict) else {}
 
 
 def sign(secret, timestamp, method, path, body):
@@ -228,7 +229,7 @@ def _send(method, url, headers, raw, transport=None, timeout=TIMEOUT):
 			data = {}
 		err = data.get("error") if isinstance(data.get("error"), dict) else {}
 		raise HadirError(
-			e.code, data.get("error_code") or err.get("code"), err.get("message") or data.get("error_code")
+			e.code, data.get("error_code") or err.get("code"), err.get("message") or data.get("error_code"), data.get("details")
 		) from None
 	except (urllib.error.URLError, OSError, ValueError) as e:
 		raise HadirError(

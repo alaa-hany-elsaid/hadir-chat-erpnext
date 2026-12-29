@@ -227,6 +227,25 @@ def send_options():
 		return {"paired": True, "options": []}
 
 
+@frappe.whitelist(methods=["GET"])
+def send_recipient(doctype: str, name: str) -> dict:
+	"""Who «WhatsApp» sends to, shown read-only in the dialog like in Odoo: the record's own contact and phone."""
+	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
+	if doctype not in SEND_DOCTYPES:
+		frappe.throw(_("This document cannot be sent from ERPNext."))
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+	doc = frappe.get_doc(doctype, name)
+	if doc.get("contact_person") and frappe.db.exists("Contact", doc.contact_person):
+		contact = frappe.get_doc("Contact", doc.contact_person)
+		phone, _email = pairing._customer_phone_email(contact)
+		return {"name": contact.get("full_name") or contact.name, "phone": phone or doc.get("contact_mobile") or ""}
+	customer = _customer_for(doctype, name) if doctype != "Lead" else doc
+	if not customer:
+		return {"name": "", "phone": ""}
+	phone, _email = pairing._customer_phone_email(customer)
+	return {"name": customer.get("customer_name") or customer.get("lead_name") or customer.name, "phone": phone or ""}
+
+
 def _record_partner(doctype, name):
 	"""The record's own contact (R10): its Contact when it names one, else its customer, else the lead itself."""
 	doc = frappe.get_doc(doctype, name)
@@ -249,6 +268,8 @@ SEND_ERRORS = {
 	"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
 	"record_not_this_customer": "This document is not for this conversation's customer.",
 	"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.", "system_refused": "ERPNext refused to let Hadir Chat read this document.",
+	"params_mismatch": "Template values do not match: {0} expected.",
+	"template_not_found": "The template does not exist or is not approved.",
 	"document_required": "This template needs the document: tick «Attach the document (PDF)».",
 	"not_allowed": "Hadir Chat does not allow this for your account.",
 	"blocked": "Stopped: ask a Hadir Chat administrator.",
@@ -285,6 +306,8 @@ def send_through_pairing(doctype: str, name: str, option: str, values: str = "",
 	try:
 		answer = pairing.client().request("POST", "/api/v1/hadir/erpnext/messages", body)
 	except HadirError as e:
+		if e.code == "params_mismatch" and e.details.get("expected") is not None:
+			frappe.throw(_("Template values do not match: {0} expected.").format(e.details["expected"]))
 		frappe.throw(_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status))
 	return {"status": answer.get("status"), "conversation_id": answer.get("conversation_id")}
 

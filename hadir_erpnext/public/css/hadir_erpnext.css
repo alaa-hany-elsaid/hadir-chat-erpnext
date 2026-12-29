@@ -10,3 +10,12 @@ body[data-route="Form/Hadir Settings"] [data-fieldname="pairing_code"] input {
 	direction: ltr;
 	text-align: left;
 }
+
+/* The WhatsApp dialog's recipient number: left-to-right inside, kept at the start of an Arabic line. */
+.modal [data-fieldname="to_phone"] input,
+.modal [data-fieldname="to_phone"] .control-value {
+	direction: ltr;
+	text-align: right;
+	unicode-bidi: isolate;
+}
+html:not([dir="rtl"]) .modal [data-fieldname="to_phone"] .control-value { text-align: left; }

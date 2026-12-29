@@ -16,13 +16,13 @@ msgid "Template parameters must be JSON."
 msgstr "قيم القالب يجب أن تكون بصيغة JSON."
 
 msgid "Hadir Chat did not send it: {0}"
-msgstr "لم يرسله حاضر شات: {0}"
+msgstr "لم يرسله حاضر شات: ⁨{0}⁩"
 
 msgid "WhatsApp sent through Hadir Chat to {0}."
-msgstr "أُرسلت رسالة واتساب عبر حاضر شات إلى {0}."
+msgstr "أُرسلت رسالة واتساب عبر حاضر شات إلى ⁨{0}⁩."
 
 msgid "{0} · message"
-msgstr "{0} · رسالة"
+msgstr "⁨{0}⁩ · رسالة"
 
 msgid "Not available here."
 msgstr "غير متاح هنا."
@@ -49,7 +49,7 @@ msgid "Hadir Chat does not allow this for your account."
 msgstr "حاضر شات لا يسمح بهذا لحسابك."
 
 msgid "Hadir Chat did not answer ({0})."
-msgstr "لم يرد حاضر شات ({0})."
+msgstr "لم يرد حاضر شات (⁨{0}⁩)."
 
 msgid "Write the reply first."
 msgstr "اكتب الرد أولًا."
@@ -61,7 +61,7 @@ msgid "Paste the code from Hadir Chat first."
 msgstr "الصق الرمز من حاضر شات أولًا."
 
 msgid "Connected to Hadir Chat: {0}"
-msgstr "مربوط بحاضر شات: {0}"
+msgstr "مربوط بحاضر شات: ⁨{0}⁩"
 
 msgid "Send my team again"
 msgstr "أرسل فريقي مرة أخرى"
@@ -76,7 +76,7 @@ msgid "Send existing customers again"
 msgstr "أرسل العملاء الحاليين مرة أخرى"
 
 msgid "{0} customers are being sent to Hadir Chat"
-msgstr "يُرسَل {0} عميلًا إلى حاضر شات"
+msgstr "يُرسَل ⁨{0}⁩ عميلًا إلى حاضر شات"
 
 msgid "Disconnect"
 msgstr "افصل"
@@ -85,10 +85,10 @@ msgid "Disconnect ERPNext from Hadir Chat?"
 msgstr "فصل ERPNext عن حاضر شات؟"
 
 msgid "Hadir Chat refused the connection: {0}"
-msgstr "رفض حاضر شات الاتصال: {0}"
+msgstr "رفض حاضر شات الاتصال: ⁨{0}⁩"
 
 msgid "A user {0} already exists and was not made by this app. Remove it, then pair again."
-msgstr "يوجد مستخدم {0} لم يُنشئه هذا التطبيق. احذفه ثم اربط من جديد."
+msgstr "يوجد مستخدم ⁨{0}⁩ لم يُنشئه هذا التطبيق. احذفه ثم اربط من جديد."
 
 msgid "Paste the pairing code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
 msgstr "الصق رمز الربط من حاضر شات («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
@@ -103,7 +103,7 @@ msgid "Hadir Chat could not sign in with the keys this app made."
 msgstr "تعذّر على حاضر شات الدخول ببيانات الربط التي أنشأها التطبيق."
 
 msgid "Hadir Chat refused the pairing: {0}"
-msgstr "رفض حاضر شات الربط: {0}"
+msgstr "رفض حاضر شات الربط: ⁨{0}⁩"
 
 msgid "Turn on «Send customers to Hadir Chat» first."
 msgstr "شغّل «أرسل العملاء إلى حاضر شات» أولًا."
@@ -145,7 +145,7 @@ msgid "Link for the customer to pay"
 msgstr "رابط ليدفع العميل"
 
 msgid "Valid until {0}. Send it with the WhatsApp button."
-msgstr "صالح حتى {0}. أرسله بزر واتساب."
+msgstr "صالح حتى ⁨{0}⁩. أرسله بزر واتساب."
 
 msgid "Copy"
 msgstr "نسخ"
@@ -163,7 +163,7 @@ msgid "Values"
 msgstr "القيم"
 
 msgid "One per line, in order: {{1}}, {{2}}, ..."
-msgstr "قيمة في كل سطر بالترتيب: {{1}}، {{2}}، ..."
+msgstr "قيمة في كل سطر بالترتيب: ⁨{{1}}⁩، ⁨{{2}}⁩، ..."
 
 msgid "Attach the document (PDF)"
 msgstr "أرفق المستند (PDF)"
@@ -241,13 +241,13 @@ msgid "Chat on these pages only"
 msgstr "المحادثة في هذه الصفحات فقط"
 
 msgid "Paths separated by commas, for example /shop, /contact. Empty: every page."
-msgstr "مسارات تفصل بينها فواصل، مثل ‎/shop‎ و‎/contact‎. فارغ: كل الصفحات."
+msgstr "مسارات تفصل بينها فواصل، مثل ⁨/shop⁩ و⁨/contact⁩. فارغ: كل الصفحات."
 
 msgid "Never show the chat on"
 msgstr "لا تُظهر المحادثة في"
 
 msgid "Paths separated by commas, for example /me."
-msgstr "مسارات تفصل بينها فواصل، مثل ‎/me‎."
+msgstr "مسارات تفصل بينها فواصل، مثل ⁨/me⁩."
 
 msgid "Hide the chat on phones"
 msgstr "أخفِ المحادثة على الجوال"
@@ -322,7 +322,7 @@ msgid "This record has no PDF to attach."
 msgstr "لا يوجد ملف PDF لهذا السجل."
 
 msgid "Hadir Chat did not send it ({0})."
-msgstr "لم يرسله حاضر شات ({0})."
+msgstr "لم يرسله حاضر شات (⁨{0}⁩)."
 
 msgid "This document is no longer open."
 msgstr "هذا المستند لم يعد مفتوحًا."
@@ -334,7 +334,7 @@ msgid "Hadir Chat cannot find this document yet; try again in a minute."
 msgstr "لم يجد حاضر شات هذا المستند بعد؛ حاول بعد دقيقة."
 
 msgid "Hadir Chat did not make the link ({0})."
-msgstr "لم يُنشئ حاضر شات الرابط ({0})."
+msgstr "لم يُنشئ حاضر شات الرابط (⁨{0}⁩)."
 
 msgid "Anyone who manages this ERPNext server can read and answer your Hadir Chat conversations through it. Replies sent from ERPNext show in Hadir Chat as «عبر ERPNext» with the employee's name."
 msgstr "من يدير خادم ERPNext هذا يستطيع قراءة محادثاتك في حاضر شات والرد عليها من خلاله. تظهر الردود المرسلة من ERPNext في حاضر شات بعبارة «عبر ERPNext» مع اسم الموظف."
@@ -346,13 +346,13 @@ msgid "Only a confirmed customer document can be sent from ERPNext."
 msgstr "يُرسل من ERPNext مستند عميل مؤكَّد فقط."
 
 msgid "blocked"
-msgstr "موقوف"
+msgstr "موقوف، اطلب من مدير حاضر"
 
 msgid "mapped"
-msgstr "باسمه"
+msgstr "تظهر الردود بهذا الاسم"
 
 msgid "unmapped"
-msgstr "باسم الشركة"
+msgstr "تظهر الردود باسم شركتك"
 
 msgid "This document is not for this conversation's customer."
 msgstr "هذا المستند ليس لعميل هذه المحادثة."
@@ -362,7 +362,7 @@ msgstr "بانتظار تأكيد مدير حاضر"
 
 #: hadir_erpnext/public/js/hadir_conversations.js
 msgid "Conversation {0}"
-msgstr "محادثة {0}"
+msgstr "محادثة ⁨{0}⁩"
 
 #: hadir_erpnext/public/js/hadir_conversations.js
 msgid "Open"
@@ -382,7 +382,7 @@ msgstr "محلولة"
 
 #: hadir_erpnext/public/js/hadir_conversations.js
 msgid "{0} unread"
-msgstr "{0} غير مقروءة"
+msgstr "⁨{0}⁩ غير مقروءة"
 
 #: hadir_erpnext/api.py
 msgid "This template needs the document: tick «Attach the document (PDF)»."
@@ -395,3 +395,24 @@ msgstr "لم يردّ ERPNext على حاضر شات في الوقت المنا�
 #: hadir_erpnext/api.py
 msgid "ERPNext refused to let Hadir Chat read this document."
 msgstr "رفض ERPNext أن يقرأ حاضر شات هذا المستند."
+
+msgid "Hadir Settings"
+msgstr "إعدادات حاضر شات"
+
+msgid "Template values do not match: {0} expected."
+msgstr "عدد قيم القالب غير صحيح (المطلوب ⁨{0}⁩)"
+
+msgid "The template does not exist or is not approved."
+msgstr "القالب غير موجود أو غير معتمد"
+
+#: hadir_erpnext/public/js/hadir_whatsapp.js
+msgid "Send to"
+msgstr "إلى"
+
+#: hadir_erpnext/public/js/hadir_whatsapp.js
+msgid "The customer's WhatsApp number"
+msgstr "رقم واتساب العميل"
+
+#: hadir_erpnext/public/js/hadir_links.js
+msgid "Valid until the end of {0}. Send it with the WhatsApp button."
+msgstr "الرابط صالح حتى نهاية يوم {0}. أرسله بزر واتساب."

@@ -39,7 +39,7 @@ const hadirConversations = (frm) => {
 				const end = m.direction !== "in";
 				const files = (m.attachments || []).filter((a) => String(a.url || "").startsWith("https://"))
 					.map((a) => `<br><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name || "")}</a>`).join("");
-				return `<div style="text-align:${end ? "end" : "start"};margin:6px 0"><div style="display:inline-block;max-width:80%;border:1px solid ${m.direction === "in" ? "#e3e0da" : m.direction === "note" ? "#F1971F" : "#0B7A70"};border-radius:10px;padding:6px 10px;text-align:start"><small><bdi>${esc((m.sender && m.sender.name) || "")}</bdi> · ${esc(m.created_at || "")}</small><div dir="auto">${esc(m.content || "").replace(/\n/g, "<br>")}${files}</div></div></div>`;
+				return `<div style="text-align:${end ? "end" : "start"};margin:6px 0"><div style="display:inline-block;max-width:80%;border:1px solid ${m.direction === "in" ? "#e3e0da" : m.direction === "note" ? "#F1971F" : "#0B7A70"};border-radius:10px;padding:6px 10px;text-align:start"><small><bdi>${esc((m.sender && m.sender.name) || "")}</bdi> · ${`<bdi dir="ltr">${esc(hadirTime(m.created_at, "user"))}</bdi>`}</small><div dir="auto">${esc(m.content || "").replace(/\n/g, "<br>")}${files}</div></div></div>`;
 			});
 			d.fields_dict.messages.$wrapper.html(rows.join("") || `<p>${__("No messages yet.")}</p>`);
 		};
