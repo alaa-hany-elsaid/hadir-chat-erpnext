@@ -168,6 +168,16 @@ class SecurityTest(unittest.TestCase):
 		with self.assertRaises(hc.HadirError):
 			hc.hadir_base(None, "http://staging.hadir.test")
 
+	def test_a_signed_answer_is_used_only_when_its_signature_is_valid(self):
+		client = hc.PairedClient("https://staging.hadir.test", "hep_test", "hes_secret_for_tests")
+		body = b'{"ttl":300,"widget":null}'
+		good = "sha256=" + hmac.new(b"hes_secret_for_tests", body, hashlib.sha256).hexdigest()
+		self.assertEqual(client.get_signed_answer("/api/v1/hadir/erpnext/website_config", opener=lambda u, h, t: (200, body, good))["ttl"], 300)
+		for bad in ("", "sha256=" + "0" * 64):
+			with self.assertRaises(hc.HadirError) as caught:
+				client.get_signed_answer("/api/v1/hadir/erpnext/website_config", opener=lambda u, h, t, b=bad: (200, body, b))
+			self.assertEqual(caught.exception.code, "answer_unsigned")
+
 	def test_an_unreachable_hadir_is_a_hadir_error(self):
 		with self.assertRaises(hc.HadirError) as caught:
 			hc._send("POST", "https://127.0.0.1:9/never", {}, "", timeout=1)

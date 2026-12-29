@@ -372,6 +372,9 @@ def do_pair(code):
 	# The pairing is kept before anything else is sent; employees follow in a background job.
 	_commit_for_hadir()
 	frappe.enqueue("hadir_erpnext.pairing.push_members_job", queue="short", enqueue_after_commit=True)
+	# Zero setup (owner 12-29): customers flow to Hadir by themselves, existing ones first.
+	if settings().sync_contacts:
+		frappe.enqueue("hadir_erpnext.pairing.import_customers_job", queue="long", enqueue_after_commit=True)
 	return answer.get("account") or {}
 
 
@@ -423,6 +426,8 @@ def do_unpair():
 	s = settings()
 	s.pairing_id = s.events_url = None
 	s.engine_settings = s.members_synced_at = None
+	frappe.cache().delete_value("hadir_widget_identity_secret")
+	frappe.cache().delete_keys("hadir_website_config:")
 	s.pairing_secret = None
 	s.paired = 0
 	s.flags.ignore_permissions = True
@@ -494,6 +499,96 @@ def read_member_states():
 		if name and frappe.db.exists("User", name):
 			_store_link_state(name, row.get("status"))
 	frappe.db.set_value("Hadir Settings", None, "members_synced_at", frappe.utils.now_datetime().isoformat())
+
+
+# ---------------------------------------------------------------- website chat (owner item 5, contract R9)
+def website_config(inbox_id=None):
+	"""Hadir's signed website config, cached for its ttl (≤ 300 s). With an inbox: also that channel's website token and
+	identity secret; the secret is kept in the site cache only, never in a page or a log."""
+	import json
+
+	key = f"hadir_website_config:{inbox_id or ''}"
+	cached = frappe.cache().get_value(key)
+	if cached:
+		return json.loads(cached)
+	if not is_paired():
+		return {}
+	path = "/api/v1/hadir/erpnext/website_config" + (f"?inbox_id={int(inbox_id)}" if inbox_id else "")
+	data = client().get_signed_answer(path)
+	widget = data.get("widget") or {}
+	secret = widget.pop("identity_secret", None)
+	ttl = min(int(data.get("ttl") or 300), 300)
+	if inbox_id and secret:
+		frappe.cache().set_value("hadir_widget_identity_secret", secret, expires_in_sec=24 * 3600)
+	frappe.cache().set_value(key, json.dumps(data), expires_in_sec=ttl)
+	return data
+
+
+def widget_channels():
+	try:
+		return (website_config() or {}).get("channels") or []
+	except HadirError:
+		return []
+
+
+@frappe.whitelist()
+def widget_channel_options():
+	"""The website channels, for the settings page (an administrator only)."""
+	frappe.only_for("System Manager")
+	return [{"inbox_id": c.get("inbox_id"), "name": c.get("name")} for c in widget_channels()]
+
+
+def widget_page_data(path, lang, user):
+	"""What one website page needs to start the chat, or None: off, unpaired, not on the plan, or this page left out.
+	A signed-in website user gets name, email and the identifier hash signed HERE; a visitor gets nothing personal."""
+	import hashlib
+	import hmac
+
+	s = settings()
+	if not (s.paired and s.widget_enabled):
+		return None
+	def paths(value):
+		return [p.strip() for p in (value or "").split(",") if p.strip().startswith("/")]
+	include, exclude = paths(s.widget_include), paths(s.widget_exclude)
+	if include and not any(path == p or path.startswith(p.rstrip("/") + "/") for p in include):
+		return None
+	if any(path == p or path.startswith(p.rstrip("/") + "/") for p in exclude):
+		return None
+	inbox_id = s.widget_inbox
+	if not inbox_id:
+		channels = widget_channels()
+		if len(channels) != 1:
+			return None
+		inbox_id = channels[0].get("inbox_id")  # zero setup: the only website channel
+	try:
+		data = website_config(inbox_id)
+	except HadirError:
+		return None
+	widget = data.get("widget") or {}
+	base_url, sdk_path = data.get("base_url") or "", data.get("sdk_path") or "/packs/js/sdk.js"
+	if not (widget.get("website_token") and base_url.startswith("https://") and sdk_path.startswith("/")):
+		return None
+	if not (data.get("plan") or {}).get("widget", True):
+		return None
+	arabic = (lang or "").startswith("ar")
+	page = {"baseUrl": base_url, "sdkPath": sdk_path, "websiteToken": widget["website_token"], "locale": "ar" if arabic else "en",
+	        "dir": "rtl" if arabic else "ltr", "showOnMobile": not s.widget_hide_on_phones, "source": "erpnext"}
+	secret = frappe.cache().get_value("hadir_widget_identity_secret")
+	if user and user != "Guest" and secret:
+		identifier = f"erpnext-{frappe.local.site}-{user}"
+		page["user"] = {"identifier": identifier, "identifier_hash": hmac.new(secret.encode(), identifier.encode(), hashlib.sha256).hexdigest(),
+		                "name": frappe.db.get_value("User", user, "full_name") or "", "email": user if "@" in user else ""}
+	return page
+
+
+def apply_widget_recommended(values):
+	"""Hadir's «تشغيل الموصى به» (heartbeat settings.widget_recommended): switches the website chat on once, unless an
+	administrator already set it by hand; a later false never turns it off."""
+	s = settings()
+	if not (isinstance(values, dict) and values.get("widget_recommended")) or s.widget_set_by_hand or s.widget_recommended_applied:
+		return
+	frappe.db.set_value("Hadir Settings", None, {"widget_enabled": 1, "widget_recommended_applied": 1,
+	                                             "widget_note": "شغّلناه من حاضر (تشغيل الموصى به)"})
 
 
 def store_engine_settings(values):
@@ -577,6 +672,7 @@ def heartbeat():
 			},
 		)
 		store_engine_settings(answer.get("settings"))
+		apply_widget_recommended(answer.get("settings"))
 		if "rights" in answer and sorted(answer.get("rights") or []) != sorted(engine_setting("rights", []) or []):
 			_store_rights(answer.get("rights") or [])
 		if answer.get("sync_members"):

@@ -157,6 +157,7 @@ def settings_changed():
 		return {"error_code": "invalid_body"}
 	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
 	pairing.store_engine_settings(body.get("settings"))
+	pairing.apply_widget_recommended(body.get("settings"))
 	if isinstance(body.get("rights"), list):
 		pairing._store_rights(body["rights"])
 	return {"status": "stored"}

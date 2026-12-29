@@ -4,89 +4,139 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "control_notice",
   "pairing_section",
-  "engine_url",
-  "pairing_code",
   "paired",
-  "pairing_id",
-  "pairing_secret",
-  "events_url",
+  "pairing_code",
+  "widget_enabled",
+  "widget_note",
+  "widget_inbox",
+  "widget_channel_count",
+  "widget_set_by_hand",
+  "widget_recommended_applied",
+  "advanced_section",
+  "widget_include",
+  "widget_exclude",
+  "widget_hide_on_phones",
+  "sync_contacts",
   "api_section",
   "api_key",
   "signing_secret",
-  "base_url",
   "inbox_id",
-  "sync_contacts",
-  "engine_section",
+  "base_url",
+  "control_notice",
+  "engine_url",
+  "pairing_id",
+  "pairing_secret",
+  "events_url",
   "engine_settings",
   "members_synced_at"
  ],
  "fields": [
   {
-   "fieldname": "control_notice",
-   "fieldtype": "HTML",
-   "label": "",
-   "options": "<div class=\"alert alert-warning\" dir=\"auto\">«من يتحكم في خادم ERPNext يستطيع التصرّف باسم الموظفين المربوطين في حاضر» <br>Whoever controls this ERPNext server can act as the employees linked in Hadir Chat. Every reply sent from ERPNext is recorded in Hadir Chat as «عبر ERPNext» with the employee's name.</div>"
-  },
-  {
    "fieldname": "pairing_section",
    "fieldtype": "Section Break",
-   "label": "Pairing"
-  },
-  {
-   "fieldname": "engine_url",
-   "fieldtype": "Data",
-   "label": "Hadir Chat address",
-   "default": "https://app.hadir.chat",
-   "read_only": 1,
-   "description": "Hadir Chat runs only at its own address. A test address can be set only in site_config.json (hadir_chat_engine_url)."
-  },
-  {
-   "fieldname": "pairing_code",
-   "fieldtype": "Data",
-   "label": "Pairing code",
-   "description": "HEP-… from Hadir Chat: «الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر». 30 minutes, once."
+   "label": "Hadir Chat"
   },
   {
    "fieldname": "paired",
    "fieldtype": "Check",
-   "label": "Paired",
+   "label": "Connected to Hadir Chat",
    "read_only": 1
   },
   {
-   "fieldname": "pairing_id",
+   "fieldname": "pairing_code",
    "fieldtype": "Data",
-   "label": "Pairing ID",
-   "read_only": 1
+   "label": "Code from Hadir Chat",
+   "description": "Paste the code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves.",
+   "depends_on": "eval:!doc.paired"
   },
   {
-   "fieldname": "pairing_secret",
-   "fieldtype": "Password",
-   "label": "Pairing secret",
-   "read_only": 1
+   "fieldname": "widget_enabled",
+   "fieldtype": "Check",
+   "label": "Show Hadir chat on my website",
+   "default": "0",
+   "depends_on": "eval:doc.paired",
+   "description": "Your website visitors chat with your team in Hadir Chat; the sales popup («إشعار المبيعات») shows with it when it is on in Hadir Chat."
   },
   {
-   "fieldname": "events_url",
+   "fieldname": "widget_note",
    "fieldtype": "Data",
-   "label": "Events URL",
-   "read_only": 1
+   "label": "",
+   "read_only": 1,
+   "depends_on": "eval:doc.widget_note"
+  },
+  {
+   "fieldname": "widget_inbox",
+   "fieldtype": "Data",
+   "label": "Website channel",
+   "depends_on": "eval:doc.widget_enabled && doc.widget_channel_count > 1"
+  },
+  {
+   "fieldname": "widget_channel_count",
+   "fieldtype": "Int",
+   "hidden": 1
+  },
+  {
+   "fieldname": "widget_set_by_hand",
+   "fieldtype": "Check",
+   "hidden": 1
+  },
+  {
+   "fieldname": "widget_recommended_applied",
+   "fieldtype": "Check",
+   "hidden": 1
+  },
+  {
+   "fieldname": "advanced_section",
+   "fieldtype": "Section Break",
+   "label": "Advanced",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "widget_include",
+   "fieldtype": "Data",
+   "label": "Chat on these pages only",
+   "description": "Paths separated by commas, for example /shop, /contact. Empty: every page."
+  },
+  {
+   "fieldname": "widget_exclude",
+   "fieldtype": "Data",
+   "label": "Never show the chat on",
+   "description": "Paths separated by commas, for example /me."
+  },
+  {
+   "fieldname": "widget_hide_on_phones",
+   "fieldtype": "Check",
+   "label": "Hide the chat on phones"
+  },
+  {
+   "fieldname": "sync_contacts",
+   "fieldtype": "Check",
+   "label": "Send customers to Hadir Chat",
+   "default": "1",
+   "description": "On by default once connected: new and changed customers appear in Hadir Chat."
   },
   {
    "fieldname": "api_section",
    "fieldtype": "Section Break",
-   "label": "Messaging API key (without pairing)"
+   "label": "Connect without the code",
+   "collapsible": 1
   },
   {
    "fieldname": "api_key",
    "fieldtype": "Password",
-   "label": "API Key",
+   "label": "Access key from Hadir Chat",
    "description": "A Hadir Chat API key with the messaging scope"
   },
   {
    "fieldname": "signing_secret",
    "fieldtype": "Password",
-   "label": "Signing Secret"
+   "label": "Access secret from Hadir Chat"
+  },
+  {
+   "fieldname": "inbox_id",
+   "fieldtype": "Int",
+   "label": "WhatsApp channel number"
   },
   {
    "fieldname": "base_url",
@@ -94,36 +144,59 @@
    "label": "API URL",
    "default": "https://app.hadir.chat/api/v1/hadir",
    "read_only": 1,
-   "description": "Hadir Chat API, at its own address only."
+   "description": "Hadir Chat API, at its own address only.",
+   "hidden": 1
   },
   {
-   "fieldname": "inbox_id",
-   "fieldtype": "Int",
-   "label": "WhatsApp Inbox ID"
+   "fieldname": "control_notice",
+   "fieldtype": "HTML",
+   "label": "",
+   "options": "<div class=\"alert alert-warning\" dir=\"auto\">Anyone who manages this ERPNext server can read and answer your Hadir Chat conversations through it. Replies sent from ERPNext show in Hadir Chat as «عبر ERPNext» with the employee's name.</div>"
   },
   {
-   "fieldname": "sync_contacts",
-   "fieldtype": "Check",
-   "label": "Send new and changed customers to Hadir Chat"
+   "fieldname": "engine_url",
+   "fieldtype": "Data",
+   "label": "Hadir Chat address",
+   "default": "https://app.hadir.chat",
+   "read_only": 1,
+   "description": "Hadir Chat runs only at its own address. A test address can be set only in site_config.json (hadir_chat_engine_url).",
+   "hidden": 1
   },
   {
-   "fieldname": "engine_section",
-   "fieldtype": "Section Break",
-   "label": "From Hadir Chat",
-   "collapsible": 1
+   "fieldname": "pairing_id",
+   "fieldtype": "Data",
+   "label": "Pairing ID",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "pairing_secret",
+   "fieldtype": "Password",
+   "label": "Pairing secret",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "events_url",
+   "fieldtype": "Data",
+   "label": "Events URL",
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "engine_settings",
    "fieldtype": "Code",
    "options": "JSON",
    "label": "Settings chosen in Hadir Chat",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   },
   {
    "fieldname": "members_synced_at",
    "fieldtype": "Data",
    "label": "Employee links read at",
-   "read_only": 1
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "issingle": 1,
