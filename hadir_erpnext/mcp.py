@@ -49,6 +49,9 @@ def search_customers(a):
 
 
 def customer_summary(a):
+	"""Outstanding and overdue amounts per currency: invoices in different currencies are never added
+	together. `outstanding` / `overdue` keep their v1 shape for the customer's own currency (only
+	invoices in that currency); `by_currency` lists every currency the customer owes in."""
 	c = a["customer"]
 	frappe.has_permission("Customer", "read", doc=c, throw=True)
 	currency = frappe.db.get_value("Customer", c, "default_currency") or frappe.defaults.get_global_default(
@@ -60,6 +63,14 @@ def customer_summary(a):
 		fields=["outstanding_amount", "due_date", "currency"],
 	)
 	today = frappe.utils.getdate()
+	totals = {}
+	for i in invoices:
+		cur = i.currency or currency
+		row = totals.setdefault(cur, {"outstanding": 0.0, "overdue": 0.0})
+		row["outstanding"] += flt(i.outstanding_amount)
+		if i.due_date and i.due_date < today:
+			row["overdue"] += flt(i.outstanding_amount)
+	own = totals.get(currency, {"outstanding": 0.0, "overdue": 0.0})
 	orders = frappe.get_list(
 		"Sales Order",
 		filters={"customer": c},
@@ -69,10 +80,11 @@ def customer_summary(a):
 	)
 	return {
 		"customer": c,
-		"outstanding": _m(sum(flt(i.outstanding_amount) for i in invoices), currency),
-		"overdue": _m(
-			sum(flt(i.outstanding_amount) for i in invoices if i.due_date and i.due_date < today), currency
-		),
+		"outstanding": _m(own["outstanding"], currency),
+		"overdue": _m(own["overdue"], currency),
+		"by_currency": [
+			{"outstanding": _m(v["outstanding"], cur), "overdue": _m(v["overdue"], cur)} for cur, v in sorted(totals.items())
+		],
 		"last_orders": [
 			{
 				"name": o.name,

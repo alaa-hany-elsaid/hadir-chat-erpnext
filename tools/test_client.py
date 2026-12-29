@@ -5,6 +5,7 @@ import hmac
 import importlib.util
 import pathlib
 import unittest
+import urllib.parse
 
 spec = importlib.util.spec_from_file_location(
 	"hadir_client", pathlib.Path(__file__).parent.parent / "hadir_erpnext/hadir_client.py"
@@ -150,6 +151,22 @@ class SecurityTest(unittest.TestCase):
 		for bad in ("https://evil.example", "http://app.hadir.chat", "https://app.hadir.chat.evil.example"):
 			with self.assertRaises(hc.HadirError):
 				hc.hadir_base(bad)
+
+	def test_without_a_test_address_only_app_hadir_chat_is_called(self):
+		calls = []
+		transport = lambda method, url, headers, body: calls.append(url) or (200, "{}")
+		hc.pair(hc.hadir_base(None, None), {"code": "HEP-TEST0000"}, transport=transport)
+		hc.pair(hc.hadir_base(None, ""), {"code": "HEP-TEST0000"}, transport=transport)
+		self.assertEqual([urllib.parse.urlsplit(u).netloc for u in calls], ["app.hadir.chat", "app.hadir.chat"])
+
+	def test_the_configured_test_address_is_really_used(self):
+		calls = []
+		transport = lambda method, url, headers, body: calls.append(url) or (200, "{}")
+		hc.pair(hc.hadir_base(None, "https://staging.hadir.test/"), {"code": "HEP-TEST0000"}, transport=transport)
+		self.assertEqual(calls, ["https://staging.hadir.test/api/v1/hadir/erpnext/pair"])
+		self.assertEqual(hc.hadir_base(None, "https://staging.hadir.test", "/api/v1/hadir"), "https://staging.hadir.test/api/v1/hadir")
+		with self.assertRaises(hc.HadirError):
+			hc.hadir_base(None, "http://staging.hadir.test")
 
 	def test_an_unreachable_hadir_is_a_hadir_error(self):
 		with self.assertRaises(hc.HadirError) as caught:

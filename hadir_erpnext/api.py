@@ -149,10 +149,11 @@ def sync_members():
 	return {"status": "queued"}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["POST"])
 def invoice_share_link(name: str):
-	"""A Document Share Key link to the invoice's print view, for «حاضر AI» to send the customer. The caller
-	(the «Hadir AI» user or an employee's key) must be allowed to read the invoice."""
+	"""A Document Share Key link to the invoice's print view, for «حاضر AI» to send the customer. POST only:
+	it creates a share key (a GET must not change anything). The caller (the «حاضر AI» user or an
+	employee's key) must be allowed to read the invoice."""
 	from frappe.utils import add_days, get_url, nowdate
 
 	frappe.has_permission("Sales Invoice", "read", doc=name, throw=True)

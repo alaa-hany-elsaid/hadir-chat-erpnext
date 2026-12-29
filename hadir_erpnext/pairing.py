@@ -106,6 +106,20 @@ def _app_version():
 	return __version__
 
 
+def _time_zone():
+	"""The site's time zone (System Settings), so Hadir reads every `modified` and date in it."""
+	from frappe.utils import get_system_timezone
+
+	return get_system_timezone()
+
+
+def _companies():
+	return [
+		{"name": c.name, "currency": c.default_currency}
+		for c in frappe.get_all("Company", fields=["name", "default_currency"], order_by="name")
+	]
+
+
 def _mcp():
 	return {"url": get_url("/api/method/hadir_erpnext.mcp.handle"), "protocol": "2025-06-18"}
 
@@ -143,7 +157,14 @@ def _technical_user(email, first_name, roles, role_key):
 
 
 def _ai_user():
-	return _technical_user(AI_USER, "Hadir AI", [AI_ROLE], "ai")
+	return _technical_user(AI_USER, "حاضر AI", [AI_ROLE], "ai")
+
+
+def _commit_for_hadir():
+	"""Commit before Hadir calls back into this site: Hadir signs in with the keys this request made,
+	from its own request, which cannot see an open transaction. Never inside Frappe's test runner."""
+	if not frappe.flags.in_test:
+		frappe.db.commit()
 
 
 def _bot_user():
@@ -222,17 +243,22 @@ def do_pair(code):
 			"name": company,
 			"currency": frappe.db.get_value("Company", company, "default_currency") if company else None,
 		},
+		"companies": _companies(),
+		"time_zone": _time_zone(),
 		"credentials": {
 			"ai": {"user": ai, "api_key": ai_key, "api_secret": ai_secret},
 			"automation": {"user": bot, "api_key": bot_key, "api_secret": bot_secret},
 		},
 		"mcp": _mcp(),
 	}
+	# The technical users and their keys are committed first: Hadir signs in with them before it answers.
+	_commit_for_hadir()
 	try:
 		answer = pair(base, payload)
 	except HadirError as e:
 		_revoke(ai)
 		_revoke(bot)
+		_commit_for_hadir()
 		messages = {
 			"code_invalid": _("The code is unknown, expired or already used. Make a new one in Hadir Chat."),
 			"not_available": _("ERPNext is not available on this Hadir Chat workspace yet."),
@@ -251,8 +277,18 @@ def do_pair(code):
 	s.save()
 	_record(ai, "ai", "stored")
 	_record(bot, "automation", "stored")
-	push_members(first=True)
+	# The pairing is kept before anything else is sent; employees follow in a background job.
+	_commit_for_hadir()
+	frappe.enqueue("hadir_erpnext.pairing.push_members_job", queue="short", enqueue_after_commit=True)
 	return answer.get("account") or {}
+
+
+def push_members_job():
+	"""Background: link every employee after pairing; a failure is logged and the heartbeat retries."""
+	try:
+		push_members(first=True)
+	except Exception as e:  # noqa: BLE001 -- logged, not raised: the heartbeat's sync_members retries
+		frappe.log_error(title="Hadir Chat employees", message=str(e))
 
 
 def do_unpair():
@@ -341,6 +377,7 @@ def push_member_key(user, force=False):
 	if not force and ours and not _due(user, "member"):
 		return
 	api_key, api_secret = _keys(user)  # the old secret ends now; push the new pair in the same job
+	_commit_for_hadir()
 	try:
 		answer = client().request(
 			"PUT",
@@ -353,10 +390,12 @@ def push_member_key(user, force=False):
 		)
 	except HadirError:
 		_revoke(user)  # never left valid when Hadir did not take it
+		_commit_for_hadir()
 		raise
 	if answer.get("status") != "stored":
 		_revoke(user)
 	_record(user, "member", answer.get("status") or "pending")
+	_commit_for_hadir()
 
 
 def _rotate_company_keys():
@@ -367,11 +406,13 @@ def _rotate_company_keys():
 			api_key, api_secret = _keys(user)
 			body[role] = {"user": user, "api_key": api_key, "api_secret": api_secret}
 	if body:
+		_commit_for_hadir()
 		try:
 			answer = client().request("PUT", "/api/v1/hadir/erpnext/company_credentials", body)
 		except HadirError:
 			for value in body.values():
 				_revoke(value["user"])
+			_commit_for_hadir()
 			raise
 		for role, value in body.items():
 			if answer.get("status") != "stored":
@@ -393,6 +434,8 @@ def heartbeat():
 				"app_version": _app_version(),
 				"apps": frappe.get_installed_apps(),
 				"mcp": _mcp(),
+				"time_zone": _time_zone(),
+				"companies": _companies(),
 			},
 		)
 		if answer.get("sync_members"):
@@ -420,7 +463,15 @@ def hint(doc, method=None):
 		"hadir_erpnext.pairing.send_hints",
 		queue="short",
 		enqueue_after_commit=True,
-		events=[{"doctype": doc.doctype, "name": doc.name, "event": method, "modified": str(doc.modified)}],
+		events=[
+			{
+				"doctype": doc.doctype,
+				"name": doc.name,
+				"event": method,
+				"modified": str(doc.modified),
+				"company": doc.get("company") or None,
+			}
+		],
 	)
 
 
@@ -430,7 +481,7 @@ def send_hints(events):
 			client().request(
 				"POST",
 				"/api/v1/hadir/erpnext/events",
-				{"events": events[i : i + EVENTS_PER_CALL]},
+				{"events": events[i : i + EVENTS_PER_CALL], "time_zone": _time_zone()},
 				timeout=HINT_TIMEOUT,
 			)
 	except HadirError as e:
