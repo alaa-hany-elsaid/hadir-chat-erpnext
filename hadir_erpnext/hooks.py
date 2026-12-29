@@ -12,6 +12,10 @@ doctype_js = {
 	"Quotation": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
 	"Sales Order": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
 	"Sales Invoice": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"POS Invoice": "public/js/hadir_whatsapp.js",
+	"Lead": "public/js/hadir_whatsapp.js",
+	"Payment Entry": "public/js/hadir_whatsapp.js",
+	"Delivery Note": "public/js/hadir_whatsapp.js",
 }
 
 # Hadir Chat on the website pages, only when an administrator turned it on (it asks the server first).

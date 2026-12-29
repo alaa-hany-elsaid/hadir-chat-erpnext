@@ -25,8 +25,8 @@ def _customer_for(doctype, name):
 	if doctype == "Customer":
 		return frappe.get_doc("Customer", name)
 	doc = frappe.get_doc(doctype, name)
-	customer = doc.get("customer") or doc.get("party_name")
-	return frappe.get_doc("Customer", customer) if customer else None
+	customer = doc.get("customer") or doc.get("party_name") or (doc.get("party") if doc.get("party_type") == "Customer" else None)
+	return frappe.get_doc("Customer", customer) if customer and frappe.db.exists("Customer", customer) else None
 
 
 @frappe.whitelist()
@@ -200,3 +200,83 @@ def set_payment_method(doc, method=None):
 	terms = doc.get("payment_terms_template") or ""
 	if terms and doc.get("hadir_payment_method") != terms:
 		doc.hadir_payment_method = terms
+
+
+# ---------------------------------------------------------------- «إرسال واتساب» through the connection (contract R10)
+DOC_DOCTYPES = ("Sales Invoice", "Sales Order", "Quotation", "Delivery Note", "POS Invoice")
+SEND_DOCTYPES = DOC_DOCTYPES + ("Customer", "Payment Entry", "Lead")
+
+
+@frappe.whitelist(methods=["GET"])
+def send_options():
+	"""«Channel · message» and «Channel · template (language)» for the channels this user may send from."""
+	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
+	if not pairing.is_paired():
+		return {"paired": False, "options": []}
+	user = frappe.utils.quote(frappe.session.user, safe="")
+	try:
+		inboxes = pairing.client().request("GET", f"/api/v1/hadir/erpnext/inboxes?user={user}").get("inboxes") or []
+		out = []
+		for inbox in inboxes:
+			label = inbox.get("name") or str(inbox.get("id"))
+			out.append({"value": f"{inbox.get('id')}|", "label": _("{0} · message").format(label)})
+			for t in pairing.client().request("GET", f"/api/v1/hadir/erpnext/templates?user={user}&inbox={inbox.get('id')}").get("templates") or []:
+				out.append({"value": f"{inbox.get('id')}|{t.get('id')}", "label": f"{label} · {t.get('name')} ({t.get('language') or ''})"})
+		return {"paired": True, "options": out}
+	except HadirError:
+		return {"paired": True, "options": []}
+
+
+def _record_partner(doctype, name):
+	"""The record's own contact (R10): its Contact when it names one, else its customer, else the lead itself."""
+	doc = frappe.get_doc(doctype, name)
+	if doctype == "Lead":
+		return name
+	if doc.get("contact_person"):
+		return doc.contact_person
+	customer = _customer_for(doctype, name)
+	return customer.name if customer else None
+
+
+SEND_ERRORS = {
+	"window_closed": "The customer has not written in the last 24 hours: choose a WhatsApp template.",
+	"template_needs_document_header": "This template cannot carry the PDF. Choose a template with a document, or send without the PDF.",
+	"opted_out": "This customer asked not to receive messages.",
+	"private": "This contact is private in Hadir Chat.",
+	"invalid_phone": "The customer's phone number is not valid.",
+	"partner_mismatch": "This customer does not belong to the document.",
+	"no_document": "This record has no PDF to attach.",
+}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_through_pairing(doctype: str, name: str, option: str, values: str = "", content: str = "", attach: int = 1):
+	"""Hadir uses the customer's open conversation or opens one, reads the phone from the record's own contact and attaches
+	the record's PDF from ERPNext's own print format; nothing is uploaded from here."""
+	import secrets
+
+	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
+	if doctype not in SEND_DOCTYPES:
+		frappe.throw(_("Not available here."))
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+	inbox_id, _sep, template_id = (option or "").partition("|")
+	if not inbox_id.isdigit():
+		frappe.throw(_("Choose what to send."))
+	partner = _record_partner(doctype, name)
+	if not partner:
+		frappe.throw(_("This record has no customer."))
+	body = {"user": frappe.session.user, "inbox_id": int(inbox_id), "partner": partner, "idempotency_key": secrets.token_hex(16)}
+	if template_id:
+		body["template_id"] = template_id
+		body["params"] = [v.strip() for v in (values or "").splitlines() if v.strip()]
+	else:
+		if not (content or "").strip():
+			frappe.throw(_("Write the message first."))
+		body["content"] = content.strip()[:4000]
+	if int(attach or 0) and doctype in DOC_DOCTYPES:
+		body["document"] = {"model": doctype, "id": name}
+	try:
+		answer = pairing.client().request("POST", "/api/v1/hadir/erpnext/messages", body)
+	except HadirError as e:
+		frappe.throw(_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status))
+	return {"status": answer.get("status"), "conversation_id": answer.get("conversation_id")}
