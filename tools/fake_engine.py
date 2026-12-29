@@ -56,7 +56,6 @@ class Engine(BaseHTTPRequestHandler):
             except (urllib.error.URLError, OSError, ValueError) as e:
                 ok = False
                 log(f'pair sign_in error {type(e).__name__}')
-            log(f'pair sign_in error {type(e).__name__}')
             log(f'pair sign_in {"ok" if ok else "refused"} tz={body.get("time_zone")} module_version={body.get("module_version")}')
             if not ok:
                 return self._answer(422, {'error_code': 'credentials_refused'})

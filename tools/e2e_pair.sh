@@ -11,15 +11,30 @@ set -euo pipefail
 : "${CONTAINER:?bench container}" "${SITE:?site}" "${FAKE_URL:?https address of the fake engine}"
 here="$(cd "$(dirname "$0")" && pwd)"
 docker cp "$here/fake_engine.py" "$CONTAINER:/tmp/fake_engine.py" >/dev/null
+docker exec "$CONTAINER" sh -c "python3 -c \"import os,signal
+for p in os.listdir('/proc'):
+    try:
+        c = open('/proc/%s/cmdline' % p, 'rb').read()
+    except OSError:
+        continue
+    if p.isdigit() and b'fake_engine.py' in c:
+        os.kill(int(p), signal.SIGTERM)\"" || true
 docker exec "$CONTAINER" sh -c 'rm -f /tmp/fake_engine.log; (python3 /tmp/fake_engine.py --port 9100 --log /tmp/fake_engine.log >/dev/null 2>&1 &)'
 sleep 2
 docker exec "$CONTAINER" bash -lc "cd /home/frappe/frappe-bench && bench --site $SITE set-config hadir_chat_engine_url $FAKE_URL >/dev/null"
-docker exec -i "$CONTAINER" bash -lc "cd /home/frappe/frappe-bench && bench --site $SITE console" 2>/dev/null <<'PY' | grep '^OUT:'
+cat > /tmp/hadir_e2e_$$.py <<'PY'
+import sys
 import frappe
+frappe.init(site=sys.argv[1], sites_path='.')
+frappe.connect()
 from urllib.parse import urlsplit
 from hadir_erpnext import pairing
 print('OUT: host=' + urlsplit(pairing.engine_url()).netloc)
 frappe.set_user('Administrator')
+if not frappe.db.exists('User', 'staff1@demo-shop.example'):
+    frappe.get_doc({'doctype': 'User', 'email': 'staff1@demo-shop.example', 'first_name': 'Demo Staff', 'user_type': 'System User',
+                    'send_welcome_email': 0, 'roles': [{'role': 'Sales User'}]}).insert(ignore_permissions=True)
+    frappe.db.commit()
 keys = lambda: sum(1 for u in (pairing.AI_USER, pairing.BOT_USER) if frappe.db.get_value('User', u, 'api_key'))
 if pairing.is_paired():
     pairing.do_unpair(); frappe.db.commit()
@@ -44,6 +59,17 @@ frappe.db.commit()
 roles = frappe.get_roles(pairing.BOT_USER)
 print('OUT: automation roles=%s' % sorted(r for r in roles if r not in ('All', 'Guest', 'Desk User')))
 PY
+docker cp /tmp/hadir_e2e_$$.py "$CONTAINER:/tmp/hadir_e2e.py" >/dev/null; rm -f /tmp/hadir_e2e_$$.py
+docker exec "$CONTAINER" bash -lc "cd /home/frappe/frappe-bench/sites && ../env/bin/python /tmp/hadir_e2e.py $SITE" 2>/dev/null | grep -o 'OUT:.*' || true
+docker exec -u 0 "$CONTAINER" sh -c 'rm -f /tmp/hadir_e2e.py /tmp/fake_engine.py' || true
 docker exec "$CONTAINER" sh -c 'cat /tmp/fake_engine.log 2>/dev/null' | sed 's/^/OUT: engine saw /'
-docker exec "$CONTAINER" sh -c 'pkill -f /tmp/fake_engine.py || true; rm -f /tmp/fake_engine.py /tmp/fake_engine.log'
+docker exec "$CONTAINER" sh -c "python3 -c \"import os,signal
+for p in os.listdir('/proc'):
+    try:
+        c = open('/proc/%s/cmdline' % p, 'rb').read()
+    except OSError:
+        continue
+    if p.isdigit() and b'fake_engine.py' in c:
+        os.kill(int(p), signal.SIGTERM)\"" || true
+docker exec -u 0 "$CONTAINER" sh -c 'rm -f /tmp/fake_engine.py /tmp/fake_engine.log' || true
 docker exec "$CONTAINER" bash -lc "cd /home/frappe/frappe-bench && bench --site $SITE set-config hadir_chat_engine_url '' >/dev/null" || true
