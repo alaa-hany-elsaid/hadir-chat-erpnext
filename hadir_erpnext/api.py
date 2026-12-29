@@ -75,20 +75,6 @@ def send_message(
 	return {"ok": True}
 
 
-def guard_opt_in(doc, method=None):
-	"""User validate: only the employee turns on «Use Hadir Chat with my ERPNext access»;
-	turning it off revokes the key the app made for them."""
-	before = doc.get_doc_before_save()
-	was = bool(before and before.get("hadir_key_opt_in"))
-	now = bool(doc.get("hadir_key_opt_in"))
-	if now and not was and frappe.session.user != doc.name and not frappe.flags.in_install:
-		frappe.throw(_("Only {0} can turn this on for themselves.").format(doc.name), frappe.PermissionError)
-	if was and not now:
-		from .pairing import forget_member
-
-		forget_member(doc.name)
-
-
 # ---------------------------------------------------------------- pairing
 from . import pairing
 from .hadir_client import verify

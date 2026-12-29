@@ -50,6 +50,14 @@ AUTOMATION_FEATURE_PERMS = {
 	"invoice_on_order_confirm": {"Sales Invoice": ("create", "submit")},
 	"payment_links": {"Payment Entry": ("create", "submit")},
 	"coupons": {"Coupon Code": ("create",)},
+	# v4.1 §2: while erp_write is on for anyone, the staff write tools run on this user.
+	"erp_write": {
+		"Payment Entry": ("create", "submit"),
+		"Delivery Note": ("create", "submit"),
+		"Stock Reservation Entry": ("read", "create", "submit"),
+		"Sales Order": ("write",),
+		"Customer": ("create",),
+	},
 }
 AI_DOCTYPES = [
 	"Item",
@@ -447,7 +455,7 @@ def push_members(users=None, first=False):
 		users = frappe.get_all(
 			"User",
 			filters=filters,
-			fields=["name", "email", "full_name", "enabled", "user_type", "hadir_key_opt_in"],
+			fields=["name", "email", "full_name", "enabled", "user_type"],
 		)
 	users = [u for u in users if u.name not in SKIP_USERS and u.user_type == "System User"]
 	for i in range(0, len(users), MEMBERS_PER_CALL):
@@ -461,18 +469,15 @@ def push_members(users=None, first=False):
 			if not user:
 				continue
 			_store_link_state(user.name, row.get("status"))
-			if row.get("status") == "linked" and user.enabled and user.get("hadir_key_opt_in"):
-				push_member_key(user.name)
-			elif row.get("status") == "unlinked" or not user.enabled or not user.get("hadir_key_opt_in"):
-				forget_member(user.name)
 
 
-LINK_STATES = ("linked", "pending_confirmation", "unlinked", "no_match")
+# Contract v4.1 §3: mapping only says who a reply sent from ERPNext is attributed to; it grants nothing.
+LINK_STATES = ("mapped", "unmapped")
 
 
 def _store_link_state(user, status):
 	"""The engine's answer for this employee (contract v3 §2), shown read-only on the User."""
-	state = status if status in LINK_STATES else "unlinked"
+	state = status if status in LINK_STATES else "unmapped"
 	if frappe.db.get_value("User", user, "hadir_link_state") != state:
 		frappe.db.set_value("User", user, "hadir_link_state", state, update_modified=False)
 
@@ -488,53 +493,7 @@ def read_member_states():
 		name = row.get("external_user_id")
 		if name and frappe.db.exists("User", name):
 			_store_link_state(name, row.get("status"))
-			if row.get("status") == "unlinked":
-				forget_member(name)
 	frappe.db.set_value("Hadir Settings", None, "members_synced_at", frappe.utils.now_datetime().isoformat())
-
-
-@frappe.whitelist(methods=["POST"])
-def link_my_account():
-	"""«اربط حسابي بحاضر»: the signed-in employee asks Hadir for a single-use link (15 minutes). They open it
-	and confirm inside Hadir, signed in as themselves (contract v3 §2). Only for their own user."""
-	user = frappe.session.user
-	if user in SKIP_USERS or frappe.db.get_value("User", user, "user_type") != "System User":
-		frappe.throw(_("Only an employee can link their own account."))
-	if not is_paired():
-		frappe.throw(_("This site is not paired with Hadir Chat yet."))
-	answer = client().request(
-		"POST",
-		f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/link_request",
-		{"idempotency_key": frappe.generate_hash(length=32)},
-	)
-	_store_link_state(user, "pending_confirmation")
-	return {"url": answer.get("url"), "expires_at": answer.get("expires_at")}
-
-
-LINK_ERRORS = {
-	"code_invalid": "The code is not right. Check it in Hadir Chat and type it again.",
-	"code_expired": "The code has expired. Start again with «Link my account to Hadir Chat».",
-	"too_many_attempts": "Too many wrong codes. Start again with «Link my account to Hadir Chat».",
-	"already_linked": "This account or your Hadir Chat account is already linked. Remove the old link in Hadir Chat first.",
-	"admin_requires_mapping": "A Hadir Chat administrator is linked by another administrator in Hadir Chat.",
-}
-
-
-@frappe.whitelist(methods=["POST"])
-def complete_my_link(code: str):
-	"""The 6-character code Hadir showed after «تأكيد» (v4 §A3): typed here by the employee, for their own user."""
-	user = frappe.session.user
-	if user in SKIP_USERS or frappe.db.get_value("User", user, "user_type") != "System User":
-		frappe.throw(_("Only an employee can link their own account."))
-	code = (code or "").strip().upper()
-	try:
-		answer = client().request(
-			"POST", f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/link_complete", {"code": code}
-		)
-	except HadirError as e:
-		frappe.throw(_(LINK_ERRORS.get(e.code, "Hadir Chat did not accept the code.")))
-	_store_link_state(user, answer.get("status") or "linked")
-	return {"status": answer.get("status") or "linked"}
 
 
 def store_engine_settings(values):
@@ -568,51 +527,12 @@ def engine_setting(key, default=None):
 		return default
 
 
-def forget_member(user):
-	"""Revoke a member key the app made, and forget it."""
-	if frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1}):
+def revoke_employee_keys():
+	"""Contract v4.1 §2: per-employee keys are gone. Revoke every employee key the app minted (heartbeat
+	revoke_employee_keys, the 0.3.0 patch, unpairing)."""
+	for user in frappe.get_all("Hadir Member Key", filters={"role": "member", "made_by_app": 1}, pluck="user"):
 		_revoke(user)
-	frappe.db.delete("Hadir Member Key", {"user": user, "role": "member"})
-
-
-def push_member_key(user, force=False):
-	if not frappe.db.get_value("User", user, "hadir_key_opt_in"):
-		return
-	ours = frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1})
-	if not ours and frappe.db.get_value("User", user, "api_key"):
-		# A key someone else made (another tool uses it): never replaced. Hadir is told why (contract R4),
-		# so the members list can say «عنده مفتاح API من قبل».
-		try:
-			client().request(
-				"PUT",
-				f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/credential",
-				{"status": "existing_api_key"},
-			)
-		except HadirError as e:
-			frappe.log_error(title="Hadir Chat employee key", message=_safe(e))
-		return
-	if not force and ours and not _due(user, "member"):
-		return
-	api_key, api_secret = _keys(user)  # the old secret ends now; push the new pair in the same job
-	_commit_for_hadir()
-	try:
-		answer = client().request(
-			"PUT",
-			f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/credential",
-			{
-				"api_key": api_key,
-				"api_secret": api_secret,
-				"expires_at": add_days(now_datetime(), ROTATE_DAYS).isoformat(),
-			},
-		)
-	except HadirError:
-		_revoke(user)  # never left valid when Hadir did not take it
-		_commit_for_hadir()
-		raise
-	if answer.get("status") != "stored":
-		_revoke(user)
-	_record(user, "member", answer.get("status") or "pending")
-	_commit_for_hadir()
+	frappe.db.delete("Hadir Member Key", {"role": "member"})
 
 
 def _rotate_company_keys():
@@ -664,13 +584,8 @@ def heartbeat():
 		if answer.get("members_changed"):
 			read_member_states()
 		_rotate_company_keys()
-		for row in frappe.get_all(
-			"Hadir Member Key", filters={"role": "member"}, fields=["user", "status", "next_rotation"]
-		):
-			if not frappe.db.get_value("User", row.user, "hadir_key_opt_in"):
-				forget_member(row.user)
-			elif row.status != "stored" or not row.next_rotation or row.next_rotation <= now_datetime():
-				push_member_key(row.user, force=True)
+		if answer.get("revoke_employee_keys"):
+			revoke_employee_keys()
 	except HadirError as e:
 		# Logged, not raised: the next run tries again.
 		frappe.log_error(title="Hadir Chat heartbeat", message=_safe(e))

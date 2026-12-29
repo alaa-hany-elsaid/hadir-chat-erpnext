@@ -235,14 +235,20 @@ def _from_minor(amount_minor, currency):
 	return flt(amount_minor) / 10 ** (3 if currency in MINOR3 else 2)
 
 
+def _note(doctype, name, a):
+	"""The engine's audit note («تمّت من حاضر بواسطة <الاسم>», contract v4.1 §2), as a comment on the record."""
+	if a.get("note"):
+		frappe.get_doc(doctype, name).add_comment("Comment", str(a["note"])[:500])
+
+
 def hold_stock(a):
-	"""Reserve stock for a sales order (Stock Reservation Entry, ERPNext 15+), as the calling employee."""
+	"""Reserve stock for a sales order (Stock Reservation Entry, ERPNext 15+). Run by Hadir on the automation
+	user after a staff member allowed to write confirmed it in Hadir (v4.1 §2)."""
 	if not frappe.db.exists("DocType", "Stock Reservation Entry"):
 		raise ToolRefused("unsupported", "This ERPNext has no stock reservation.")
 	if not a.get("sales_order"):
 		raise ToolRefused("needs_sales_order", "ERPNext reserves stock against a sales order.")
 	so = frappe.get_doc("Sales Order", a["sales_order"])
-	so.check_permission("write")
 	if not frappe.db.get_single_value("Stock Settings", "enable_stock_reservation"):
 		raise ToolRefused("reservation_off", "Stock reservation is off in Stock Settings.")
 	row = next((i for i in so.items if i.item_code == a["item_code"]), None)
@@ -260,6 +266,7 @@ def hold_stock(a):
 		],
 		notify=False,
 	)
+	_note("Sales Order", so.name, a)
 	return {"sales_order": so.name, "item_code": row.item_code, "reserved_qty": qty}
 
 
@@ -276,6 +283,7 @@ def confirm_delivery(a):
 		dn = make_delivery_note(a["sales_order"])
 		dn.insert()
 	dn.submit()
+	_note("Delivery Note", dn.name, a)
 	return {"delivery_note": dn.name, "status": dn.status}
 
 
@@ -299,7 +307,24 @@ def record_payment(a):
 	pe.reference_date = a.get("reference_date") or frappe.utils.nowdate()
 	pe.insert()
 	pe.submit()
+	_note("Payment Entry", pe.name, a)
 	return {"payment_entry": pe.name, "invoice": inv.name, "amount": _m(amount, inv.currency)}
+
+
+def create_customer(a):
+	"""Create a customer from a Hadir conversation (v4.1 §2 staff write)."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Customer",
+			"customer_name": a["customer_name"],
+			"customer_type": a.get("customer_type") or "Individual",
+			"mobile_no": a.get("mobile_no"),
+			"email_id": a.get("email_id"),
+		}
+	)
+	doc.insert()
+	_note("Customer", doc.name, a)
+	return {"customer": doc.name}
 
 
 def _s(props, required=()):
@@ -380,23 +405,29 @@ TOOLS = {
 	"erpnext.hold_stock": (
 		hold_stock,
 		"write",
-		"Staff: reserve stock for a sales order (after the employee confirms)",
-		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S, "idempotency_key": S}, ["item_code", "qty", "idempotency_key"]),
+		"Staff (confirmed in Hadir): reserve stock for a sales order",
+		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S, "idempotency_key": S, "note": S}, ["item_code", "qty", "idempotency_key"]),
 	),
 	"erpnext.confirm_delivery": (
 		confirm_delivery,
 		"write",
-		"Staff: make and submit the delivery note (after the employee confirms)",
-		_s({"sales_order": S, "delivery_note": S, "idempotency_key": S}, ["idempotency_key"]),
+		"Staff (confirmed in Hadir): make and submit the delivery note",
+		_s({"sales_order": S, "delivery_note": S, "idempotency_key": S, "note": S}, ["idempotency_key"]),
 	),
 	"erpnext.record_payment": (
 		record_payment,
 		"write",
-		"Staff: record a customer payment on an invoice (after the employee confirms)",
+		"Staff (confirmed in Hadir): record a customer payment on an invoice",
 		_s(
-			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S, "idempotency_key": S},
+			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S, "idempotency_key": S, "note": S},
 			["invoice", "amount_minor", "currency", "mode_of_payment", "idempotency_key"],
 		),
+	),
+	"erpnext.create_customer": (
+		create_customer,
+		"write",
+		"Staff (confirmed in Hadir): create a customer",
+		_s({"customer_name": S, "customer_type": S, "mobile_no": S, "email_id": S, "idempotency_key": S, "note": S}, ["customer_name", "idempotency_key"]),
 	),
 	"erpnext.add_comment": (
 		add_comment,
@@ -407,7 +438,7 @@ TOOLS = {
 }
 
 
-STAFF_TOOLS = {"erpnext.hold_stock", "erpnext.confirm_delivery", "erpnext.record_payment"}
+STAFF_TOOLS = {"erpnext.hold_stock", "erpnext.confirm_delivery", "erpnext.record_payment", "erpnext.create_customer"}
 
 
 def _reply(payload, status=200):
