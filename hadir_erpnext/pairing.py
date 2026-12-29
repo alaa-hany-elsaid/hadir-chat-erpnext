@@ -419,7 +419,7 @@ def do_unpair():
 	delete_share_keys()
 	# Every employee link ends with the pairing.
 	for user in frappe.get_all("User", filters={"hadir_link_state": ["is", "set"]}, pluck="name"):
-		frappe.db.set_value("User", user, "hadir_link_state", "unlinked", update_modified=False)
+		frappe.db.set_value("User", user, "hadir_link_state", "unmapped", update_modified=False)
 	s = settings()
 	s.pairing_id = s.events_url = None
 	s.engine_settings = s.members_synced_at = None
