@@ -41,8 +41,6 @@ To disconnect, press **Disconnect** in Hadir Settings: every key the app made is
 
 ---
 
-<div dir="rtl">
-
 # حاضر شات لـ ERPNext
 
 تطبيق Frappe (رخصة MIT) يربط ERPNext بـ [حاضر شات](https://hadir.chat): محادثات عملائك في واتساب وإنستغرام وماسنجر والدردشة المباشرة في صندوق وارد واحد، ومعها طلباتهم وفواتيرهم وجهات اتصالهم من ERPNext بجانب كل محادثة.
@@ -83,5 +81,3 @@ bench --site your-site migrate
 ## الدعم
 
 [hadir.chat](https://hadir.chat) · الرخصة: MIT
-
-</div>
