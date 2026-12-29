@@ -383,3 +383,7 @@ msgstr "محلولة"
 #: hadir_erpnext/public/js/hadir_conversations.js
 msgid "{0} unread"
 msgstr "{0} غير مقروءة"
+
+#: hadir_erpnext/api.py
+msgid "This template needs the document: tick «Attach the document (PDF)»."
+msgstr "هذا القالب يحتاج المستند: فعّل «أرفق المستند (PDF)»."
