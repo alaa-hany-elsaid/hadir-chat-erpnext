@@ -391,3 +391,7 @@ msgstr "هذا القالب يحتاج المستند: فعّل «أرفق ال�
 #: hadir_erpnext/api.py
 msgid "ERPNext did not answer Hadir Chat in time; try again in a minute."
 msgstr "لم يردّ ERPNext على حاضر شات في الوقت المناسب، حاول بعد دقيقة."
+
+#: hadir_erpnext/api.py
+msgid "ERPNext refused to let Hadir Chat read this document."
+msgstr "رفض ERPNext أن يقرأ حاضر شات هذا المستند."
