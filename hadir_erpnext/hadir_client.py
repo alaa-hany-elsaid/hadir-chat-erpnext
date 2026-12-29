@@ -116,12 +116,15 @@ class HadirClient:
 		}
 		return self.request("POST", "/messaging/messages", body)
 
-	def upsert_contact(self, *, name=None, phone=None, email=None, identifier=None):
+	def upsert_contact(self, *, name=None, phone=None, email=None, identifier=None, custom_attributes=None):
 		body = {
 			k: v
 			for k, v in {"name": name, "phone": phone, "email": email, "identifier": identifier}.items()
 			if v
 		}
+		attrs = {k: v for k, v in (custom_attributes or {}).items() if v not in (None, "", [])}
+		if attrs:
+			body["custom_attributes"] = attrs
 		return self.request("POST", "/messaging/contacts", body)
 
 	def inboxes(self):

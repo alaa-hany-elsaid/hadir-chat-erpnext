@@ -16,6 +16,33 @@ from .hadir_client import HINT_TIMEOUT, HadirError, PairedClient, hadir_base, pa
 
 AI_ROLE = "Hadir AI Read"
 SEND_ROLE = "Hadir Send WhatsApp"
+AUTOMATION_ROLE = "Hadir Automation"
+# Exactly what the engine does with the automation credential (contract v2, R3): no delete anywhere.
+# Staff-initiated writes use the employee's own key; this user is the fallback and the engine's background work.
+AUTOMATION_PERMS = {
+	"Sales Order": ("read", "write", "submit", "cancel"),
+	"Delivery Note": ("read", "create", "submit"),
+	"Quotation": ("read", "create"),
+	"Customer": ("read", "create"),
+	"Contact": ("read",),
+	"Address": ("read",),
+	"Lead": ("read", "create"),
+	"Comment": ("create",),
+	"Payment Entry": ("read", "create", "submit"),
+	"Sales Invoice": ("read", "create", "submit"),
+	"Company": ("read",),
+	"Global Defaults": ("read",),
+	"System Settings": ("read",),
+	"Item": ("read",),
+	"Item Price": ("read",),
+	"Bin": ("read",),
+	"Pricing Rule": ("read",),
+	"Coupon Code": ("read",),
+	"Mode of Payment": ("read",),
+	"Account": ("read",),
+	"Price List": ("read",),
+	"POS Invoice": ("read",),
+}
 AI_DOCTYPES = [
 	"Item",
 	"Website Item",
@@ -45,6 +72,12 @@ EVENT_DOCTYPES = [
 	"Quotation",
 	"Customer",
 	"User",
+	"POS Invoice",
+	"Lead",
+	"Opportunity",
+	"Contact",
+	"Address",
+	"Bin",
 ]
 
 
@@ -77,7 +110,7 @@ def setup_roles():
 	other role keeps exactly what it had."""
 	from frappe.permissions import add_permission
 
-	for role in (AI_ROLE, SEND_ROLE):
+	for role in (AI_ROLE, SEND_ROLE, AUTOMATION_ROLE):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(
 				ignore_permissions=True
@@ -87,6 +120,25 @@ def setup_roles():
 			"Custom DocPerm", {"parent": doctype, "role": AI_ROLE, "permlevel": 0}
 		):
 			add_permission(doctype, AI_ROLE, 0)  # read only (its default ptype)
+	_setup_automation_role()
+
+
+def _setup_automation_role():
+	"""«Hadir Automation»: exactly AUTOMATION_PERMS, set with Frappe's own permission API (which copies
+	each doctype's standard permissions first, so no other role changes)."""
+	from frappe.permissions import add_permission, update_permission_property
+
+	for doctype, ptypes in AUTOMATION_PERMS.items():
+		if not frappe.db.exists("DocType", doctype):
+			continue
+		if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}):
+			add_permission(doctype, AUTOMATION_ROLE, 0)
+		for ptype in ("read", "write", "create", "submit", "cancel", "delete"):
+			want = 1 if ptype in ptypes else 0
+			if frappe.db.get_value(
+				"Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}, ptype
+			) != want:
+				update_permission_property(doctype, AUTOMATION_ROLE, 0, ptype, want)
 
 
 def after_install():
@@ -168,9 +220,7 @@ def _commit_for_hadir():
 
 
 def _bot_user():
-	return _technical_user(
-		BOT_USER, "Hadir Chat", ["Sales User", "Stock User", "Accounts User"], "automation"
-	)
+	return _technical_user(BOT_USER, "Hadir Chat", [AUTOMATION_ROLE], "automation")
 
 
 def _made_by_app(user):
@@ -318,9 +368,14 @@ def do_unpair():
 
 # ---------------------------------------------------------------- members
 def _member_row(user):
+	"""The employee as Hadir links them: by the User name (the login, which cannot be renamed casually),
+	confirmed by the employee inside Hadir (contract v3). The email is for display only: whoever can edit
+	a user can change it, so it must never decide whose Hadir account an ERPNext employee becomes."""
 	return {
 		"external_user_id": user.name,
-		"email": user.email,
+		"login": user.name,
+		"match_by": "login",
+		"display_email": user.email,
 		"full_name": user.full_name,
 		"enabled": bool(user.enabled),
 		"user_type": user.user_type,
@@ -368,11 +423,16 @@ def push_member_key(user, force=False):
 		return
 	ours = frappe.db.exists("Hadir Member Key", {"user": user, "role": "member", "made_by_app": 1})
 	if not ours and frappe.db.get_value("User", user, "api_key"):
-		# A key someone else made (another tool uses it): never replaced.
-		frappe.log_error(
-			title="Hadir Chat employee key",
-			message=f"{user} already has an API key the app did not make; not replaced.",
-		)
+		# A key someone else made (another tool uses it): never replaced. Hadir is told why (contract R4),
+		# so the members list can say «عنده مفتاح API من قبل».
+		try:
+			client().request(
+				"PUT",
+				f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/credential",
+				{"status": "existing_api_key"},
+			)
+		except HadirError as e:
+			frappe.log_error(title="Hadir Chat employee key", message=str(e))
 		return
 	if not force and ours and not _due(user, "member"):
 		return
@@ -470,6 +530,32 @@ def hint(doc, method=None):
 				"event": method,
 				"modified": str(doc.modified),
 				"company": doc.get("company") or None,
+				# A v16 Sales Invoice made at the point of sale is a POS sale (contract R6): counted once.
+				**({"source": "pos"} if doc.doctype in ("POS Invoice",) or doc.get("is_pos") else {}),
+				**({"is_return": 1} if doc.get("is_return") else {}),
+			}
+		],
+	)
+
+
+def hint_bin(doc, method=None):
+	"""Stock Ledger Entry after_insert: hint the Bin of (item, warehouse), for «back in stock» at once."""
+	if not is_paired() or not doc.get("item_code") or not doc.get("warehouse"):
+		return
+	name = frappe.db.get_value("Bin", {"item_code": doc.item_code, "warehouse": doc.warehouse})
+	if not name:
+		return
+	frappe.enqueue(
+		"hadir_erpnext.pairing.send_hints",
+		queue="short",
+		enqueue_after_commit=True,
+		events=[
+			{
+				"doctype": "Bin",
+				"name": name,
+				"event": "changed",
+				"modified": str(frappe.utils.now_datetime()),
+				"company": doc.get("company") or None,
 			}
 		],
 	)
@@ -494,28 +580,114 @@ def queue_customer(doc, method=None):
 	"""Customer after_insert / on_update: sent after the commit, so saving never waits for Hadir."""
 	if not settings().sync_contacts:
 		return
-	if not (doc.get("mobile_no") or doc.get("phone") or doc.get("email_id")):
-		return
 	frappe.enqueue(
 		"hadir_erpnext.pairing.send_customer", queue="short", enqueue_after_commit=True, name=doc.name
 	)
+
+
+MAX_TRIES = 8  # a customer that still fails after 8 runs (2 hours) is left out; saving it again retries it
+
+
+def _customer_phone_email(doc):
+	"""The customer's own fields first, then its primary contact, then any linked Contact or Address."""
+	phone, email = doc.get("mobile_no") or doc.get("phone"), doc.get("email_id")
+	if phone and email:
+		return phone, email
+	links = frappe.get_all(
+		"Dynamic Link", filters={"link_doctype": "Customer", "link_name": doc.name, "parenttype": ["in", ["Contact", "Address"]]},
+		fields=["parent", "parenttype"],
+	)
+	for link in links:
+		if link.parenttype == "Contact":
+			row = frappe.db.get_value("Contact", link.parent, ["mobile_no", "phone", "email_id"], as_dict=True) or {}
+			phone = phone or row.get("mobile_no") or row.get("phone")
+			email = email or row.get("email_id")
+		else:
+			row = frappe.db.get_value("Address", link.parent, ["phone", "email_id"], as_dict=True) or {}
+			phone = phone or row.get("phone")
+			email = email or row.get("email_id")
+	return phone, email
+
+
+def _customer_attributes(doc):
+	city = None
+	if doc.get("customer_primary_address"):
+		city = frappe.db.get_value("Address", doc.customer_primary_address, "city")
+	return {
+		"erpnext_customer": doc.name,
+		"company": doc.customer_name if doc.get("customer_type") == "Company" else None,
+		"customer_group": doc.get("customer_group"),
+		"territory": doc.get("territory"),
+		"tax_id": doc.get("tax_id"),
+		"city": city,
+		"language": doc.get("language"),
+	}
 
 
 def send_customer(name):
 	from .api import _client
 
 	doc = frappe.get_doc("Customer", name)
+	phone, email = _customer_phone_email(doc)
+	if not (phone or email):
+		_forget_retry(name)
+		return
 	try:
 		_client().upsert_contact(
 			name=doc.customer_name,
-			phone=doc.get("mobile_no") or doc.get("phone"),
-			email=doc.get("email_id"),
+			phone=phone,
+			email=email,
 			identifier=f"erpnext-customer-{doc.name}",
+			custom_attributes=_customer_attributes(doc),
 		)
-		frappe.cache().srem(RETRY_KEY, name)
+		_forget_retry(name)
 	except HadirError as e:
-		frappe.cache().sadd(RETRY_KEY, name)  # the 15-minute job tries again
+		if e.status in (400, 404, 409, 422):
+			# Refused as it is (an invalid phone, a duplicate): retrying the same data cannot help.
+			_forget_retry(name)
+			frappe.log_error(title="Hadir Chat contact refused", message=f"{name}: {e}")
+			return
+		tries = frappe.cache().hincrby(RETRY_KEY + ":tries", name, 1)
+		if tries > MAX_TRIES:
+			_forget_retry(name)
+		else:
+			frappe.cache().sadd(RETRY_KEY, name)  # the 15-minute job tries again
 		frappe.log_error(title="Hadir Chat contact push", message=str(e))
+
+
+def _forget_retry(name):
+	frappe.cache().srem(RETRY_KEY, name)
+	frappe.cache().hdel(RETRY_KEY + ":tries", name)
+
+
+def queue_linked_customers(doc, method=None):
+	"""Contact / Address on_update: the phones and emails of their customers changed."""
+	if not settings().sync_contacts:
+		return
+	for link in doc.get("links") or []:
+		if link.link_doctype == "Customer":
+			frappe.enqueue(
+				"hadir_erpnext.pairing.send_customer", queue="short", enqueue_after_commit=True, name=link.link_name
+			)
+
+
+@frappe.whitelist(methods=["POST"])
+def import_customers_now():
+	"""«Import now»: every existing customer to Hadir Chat, in the background, 200 at a time."""
+	frappe.only_for("System Manager")
+	if not settings().sync_contacts:
+		frappe.throw(_("Turn on «Send customers to Hadir Chat» first."))
+	frappe.enqueue("hadir_erpnext.pairing.import_customers_job", queue="long", enqueue_after_commit=True)
+	return {"queued": frappe.db.count("Customer", {"disabled": 0})}
+
+
+def import_customers_job(start=0, size=200):
+	names = frappe.get_all("Customer", filters={"disabled": 0}, pluck="name", order_by="creation asc", start=start, page_length=size)
+	for name in names:
+		send_customer(name)
+	frappe.db.commit()
+	if len(names) == size:
+		frappe.enqueue("hadir_erpnext.pairing.import_customers_job", queue="long", start=start + size, size=size)
 
 
 def retry_contacts():
@@ -526,7 +698,7 @@ def retry_contacts():
 		if frappe.db.exists("Customer", name):
 			send_customer(name)
 		else:
-			frappe.cache().srem(RETRY_KEY, name)
+			_forget_retry(name)
 
 
 def before_uninstall():

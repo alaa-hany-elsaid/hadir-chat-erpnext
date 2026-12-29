@@ -223,6 +223,85 @@ def add_comment(a):
 	return {"name": c.name}
 
 
+class ToolRefused(Exception):
+	"""A staff tool that cannot run here, answered as a tool error with a stable code."""
+
+	def __init__(self, code, message):
+		super().__init__(message)
+		self.code = code
+
+
+def _from_minor(amount_minor, currency):
+	return flt(amount_minor) / 10 ** (3 if currency in MINOR3 else 2)
+
+
+def hold_stock(a):
+	"""Reserve stock for a sales order (Stock Reservation Entry, ERPNext 15+), as the calling employee."""
+	if not frappe.db.exists("DocType", "Stock Reservation Entry"):
+		raise ToolRefused("unsupported", "This ERPNext has no stock reservation.")
+	if not a.get("sales_order"):
+		raise ToolRefused("needs_sales_order", "ERPNext reserves stock against a sales order.")
+	so = frappe.get_doc("Sales Order", a["sales_order"])
+	so.check_permission("write")
+	if not frappe.db.get_single_value("Stock Settings", "enable_stock_reservation"):
+		raise ToolRefused("reservation_off", "Stock reservation is off in Stock Settings.")
+	row = next((i for i in so.items if i.item_code == a["item_code"]), None)
+	if not row:
+		raise ToolRefused("not_found", "That item is not on the sales order.")
+	qty = flt(a.get("qty") or row.qty)
+	so.create_stock_reservation_entries(
+		items_details=[
+			{
+				"sales_order_item": row.name,
+				"item_code": row.item_code,
+				"warehouse": a.get("warehouse") or row.warehouse,
+				"qty_to_reserve": qty,
+			}
+		],
+		notify=False,
+	)
+	return {"sales_order": so.name, "item_code": row.item_code, "reserved_qty": qty}
+
+
+def confirm_delivery(a):
+	"""Make and submit the Delivery Note of a sales order, or submit a draft Delivery Note (exactly one)."""
+	if bool(a.get("sales_order")) == bool(a.get("delivery_note")):
+		raise ToolRefused("invalid_args", "Give exactly one of sales_order or delivery_note.")
+	if a.get("delivery_note"):
+		dn = frappe.get_doc("Delivery Note", a["delivery_note"])
+	else:
+		from erpnext.selling.doctype.sales_order.sales_order import make_delivery_note
+
+		frappe.has_permission("Sales Order", "read", doc=a["sales_order"], throw=True)
+		dn = make_delivery_note(a["sales_order"])
+		dn.insert()
+	dn.submit()
+	return {"delivery_note": dn.name, "status": dn.status}
+
+
+def record_payment(a):
+	"""Record a customer's payment on an invoice (Payment Entry, submitted), in the invoice's own currency."""
+	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+
+	inv = frappe.get_doc("Sales Invoice", a["invoice"])
+	inv.check_permission("read")
+	if a.get("currency") and a["currency"] != inv.currency:
+		raise ToolRefused("currency_mismatch", "The payment must be in the invoice's currency.")
+	amount = _from_minor(a["amount_minor"], inv.currency)
+	if amount <= 0 or amount > flt(inv.outstanding_amount) + 0.005:
+		raise ToolRefused("invalid_amount", "The amount must be above zero and at most the outstanding amount.")
+	pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount)
+	pe.mode_of_payment = a["mode_of_payment"]
+	pe.paid_amount = pe.received_amount = amount
+	for ref in pe.references:
+		ref.allocated_amount = amount
+	pe.reference_no = a.get("reference_no") or pe.reference_no
+	pe.reference_date = a.get("reference_date") or frappe.utils.nowdate()
+	pe.insert()
+	pe.submit()
+	return {"payment_entry": pe.name, "invoice": inv.name, "amount": _m(amount, inv.currency)}
+
+
 def _s(props, required=()):
 	return {"type": "object", "properties": props, "required": list(required)}
 
@@ -298,6 +377,27 @@ TOOLS = {
 		"Create a lead",
 		_s({"lead_name": S, "mobile_no": S, "email_id": S}, ["lead_name"]),
 	),
+	"erpnext.hold_stock": (
+		hold_stock,
+		"write",
+		"Staff: reserve stock for a sales order (after the employee confirms)",
+		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S}, ["item_code", "qty"]),
+	),
+	"erpnext.confirm_delivery": (
+		confirm_delivery,
+		"write",
+		"Staff: make and submit the delivery note (after the employee confirms)",
+		_s({"sales_order": S, "delivery_note": S}),
+	),
+	"erpnext.record_payment": (
+		record_payment,
+		"write",
+		"Staff: record a customer payment on an invoice (after the employee confirms)",
+		_s(
+			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S},
+			["invoice", "amount_minor", "currency", "mode_of_payment"],
+		),
+	),
 	"erpnext.add_comment": (
 		add_comment,
 		"write",
@@ -371,6 +471,18 @@ def handle():
 			return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
 		try:
 			result = tool[0](params.get("arguments") or {})
+		except ToolRefused as e:
+			frappe.db.rollback()
+			return _reply(
+				{
+					"jsonrpc": "2.0",
+					"id": mid,
+					"result": {
+						"isError": True,
+						"content": [{"type": "text", "text": json.dumps({"error": e.code, "message": str(e)})}],
+					},
+				}
+			)
 		except (
 			frappe.PermissionError,
 			frappe.ValidationError,

@@ -44,6 +44,21 @@ doc_events = {
 	"Sales Invoice": _events,
 	"Payment Entry": _events,
 	"Quotation": _events,
+	"POS Invoice": _events,
+	"Lead": {"after_insert": _hint, "on_update": _hint},
+	"Opportunity": {"after_insert": _hint, "on_update": _hint},
+	# Phones and emails live on Contact and Address too: their changes are hints for the customer.
+	"Contact": {
+		"after_insert": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
+		"on_update": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
+		"on_trash": _hint,
+	},
+	"Address": {
+		"after_insert": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
+		"on_update": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
+	},
+	# Bin quantities change through db_set (no on_update): every stock ledger entry hints its Bin.
+	"Stock Ledger Entry": {"after_insert": "hadir_erpnext.pairing.hint_bin"},
 	"User": {"after_insert": _hint, "on_update": _hint, "validate": "hadir_erpnext.api.guard_opt_in"},
 }
 

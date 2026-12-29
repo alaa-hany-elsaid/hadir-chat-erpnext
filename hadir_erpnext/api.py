@@ -111,8 +111,8 @@ def unpair():
 @frappe.whitelist(methods=["POST"])
 def link_every_employee():
 	frappe.only_for("System Manager")
-	pairing.push_members(first=True)
-	return {"ok": True}
+	frappe.enqueue("hadir_erpnext.pairing.push_members_job", queue="short", enqueue_after_commit=True)
+	return {"ok": True, "queued": True}
 
 
 # Guest by design: the engine calls it without a session. The request is refused (401) unless it is
