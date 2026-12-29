@@ -8,10 +8,10 @@ required_apps = ["erpnext"]
 
 # «WhatsApp» on the customer, the quotation, the sales order and the invoice.
 doctype_js = {
-	"Customer": "public/js/hadir_whatsapp.js",
-	"Quotation": "public/js/hadir_whatsapp.js",
-	"Sales Order": "public/js/hadir_whatsapp.js",
-	"Sales Invoice": "public/js/hadir_whatsapp.js",
+	"Customer": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"Quotation": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"Sales Order": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"Sales Invoice": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
 }
 
 # Hadir Chat on the website pages, only when an administrator turned it on (it asks the server first).
