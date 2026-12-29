@@ -1,0 +1,340 @@
+# Arabic translation of hadir_erpnext
+msgid ""
+msgstr ""
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "This customer has no phone number."
+msgstr "لا يوجد رقم هاتف لهذا العميل."
+
+msgid "Choose the WhatsApp inbox in Hadir Settings first."
+msgstr "اختر قناة واتساب أولًا من إعدادات حاضر."
+
+msgid "Template parameters must be JSON."
+msgstr "قيم القالب يجب أن تكون بصيغة JSON."
+
+msgid "Hadir Chat did not send it: {0}"
+msgstr "لم يرسله حاضر شات: {0}"
+
+msgid "WhatsApp sent through Hadir Chat to {0}."
+msgstr "أُرسلت رسالة واتساب عبر حاضر شات إلى {0}."
+
+msgid "{0} · message"
+msgstr "{0} · رسالة"
+
+msgid "Not available here."
+msgstr "غير متاح هنا."
+
+msgid "Choose what to send."
+msgstr "اختر ما تريد إرساله."
+
+msgid "This record has no customer."
+msgstr "لا يوجد عميل لهذا السجل."
+
+msgid "Write the message first."
+msgstr "اكتب الرسالة أولًا."
+
+msgid "This site is not connected to Hadir Chat yet."
+msgstr "هذا الموقع غير مربوط بحاضر شات بعد."
+
+msgid "The customer has not written in the last 24 hours: send a WhatsApp template instead."
+msgstr "لم يراسلك العميل خلال آخر 24 ساعة: أرسل قالب واتساب بدلًا من ذلك."
+
+msgid "Too many requests to Hadir Chat. Wait a minute and try again."
+msgstr "طلبات كثيرة إلى حاضر شات. انتظر دقيقة وحاول مرة أخرى."
+
+msgid "Hadir Chat does not allow this for your account."
+msgstr "حاضر شات لا يسمح بهذا لحسابك."
+
+msgid "Hadir Chat did not answer ({0})."
+msgstr "لم يرد حاضر شات ({0})."
+
+msgid "Write the reply first."
+msgstr "اكتب الرد أولًا."
+
+msgid "Connect"
+msgstr "اربط"
+
+msgid "Paste the code from Hadir Chat first."
+msgstr "الصق الرمز من حاضر شات أولًا."
+
+msgid "Connected to Hadir Chat: {0}"
+msgstr "مربوط بحاضر شات: {0}"
+
+msgid "Send my team again"
+msgstr "أرسل فريقي مرة أخرى"
+
+msgid "Sending your team to Hadir Chat"
+msgstr "إرسال فريقك إلى حاضر شات"
+
+msgid "Advanced"
+msgstr "متقدم"
+
+msgid "Send existing customers again"
+msgstr "أرسل العملاء الحاليين مرة أخرى"
+
+msgid "{0} customers are being sent to Hadir Chat"
+msgstr "يُرسَل {0} عميلًا إلى حاضر شات"
+
+msgid "Disconnect"
+msgstr "افصل"
+
+msgid "Disconnect ERPNext from Hadir Chat?"
+msgstr "فصل ERPNext عن حاضر شات؟"
+
+msgid "Hadir Chat refused the connection: {0}"
+msgstr "رفض حاضر شات الاتصال: {0}"
+
+msgid "A user {0} already exists and was not made by this app. Remove it, then pair again."
+msgstr "يوجد مستخدم {0} لم يُنشئه هذا التطبيق. احذفه ثم اربط من جديد."
+
+msgid "Paste the pairing code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
+msgstr "الصق رمز الربط من حاضر شات («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
+
+msgid "The code is unknown, expired or already used. Make a new one in Hadir Chat."
+msgstr "الرمز غير معروف أو منتهٍ أو مستخدم. أنشئ رمزًا جديدًا في حاضر شات."
+
+msgid "ERPNext is not available on this Hadir Chat workspace yet."
+msgstr "ERPNext غير متاح في مساحة عمل حاضر شات هذه بعد."
+
+msgid "Hadir Chat could not sign in with the keys this app made."
+msgstr "تعذّر على حاضر شات الدخول ببيانات الربط التي أنشأها التطبيق."
+
+msgid "Hadir Chat refused the pairing: {0}"
+msgstr "رفض حاضر شات الربط: {0}"
+
+msgid "Turn on «Send customers to Hadir Chat» first."
+msgstr "شغّل «أرسل العملاء إلى حاضر شات» أولًا."
+
+msgid "Hadir conversations"
+msgstr "محادثات حاضر"
+
+msgid "Conversation"
+msgstr "المحادثة"
+
+msgid "Reply"
+msgstr "الرد"
+
+msgid "Private note"
+msgstr "ملاحظة خاصة"
+
+msgid "Send"
+msgstr "إرسال"
+
+msgid "Pick a conversation first."
+msgstr "اختر محادثة أولًا."
+
+msgid "No Hadir Chat conversation with this customer yet."
+msgstr "لا توجد محادثة مع هذا العميل في حاضر شات بعد."
+
+msgid "No messages yet."
+msgstr "لا توجد رسائل بعد."
+
+msgid "Link to accept"
+msgstr "رابط القبول"
+
+msgid "Payment link"
+msgstr "رابط الدفع"
+
+msgid "Link for the customer to accept the quotation"
+msgstr "رابط ليقبل العميل عرض السعر"
+
+msgid "Link for the customer to pay"
+msgstr "رابط ليدفع العميل"
+
+msgid "Valid until {0}. Send it with the WhatsApp button."
+msgstr "صالح حتى {0}. أرسله بزر واتساب."
+
+msgid "Copy"
+msgstr "نسخ"
+
+msgid "Send WhatsApp"
+msgstr "إرسال واتساب"
+
+msgid "Message"
+msgstr "الرسالة"
+
+msgid "Within 24 hours of the customer's last message."
+msgstr "خلال 24 ساعة من آخر رسالة للعميل."
+
+msgid "Values"
+msgstr "القيم"
+
+msgid "One per line, in order: {{1}}, {{2}}, ..."
+msgstr "قيمة في كل سطر بالترتيب: {{1}}، {{2}}، ..."
+
+msgid "Attach the document (PDF)"
+msgstr "أرفق المستند (PDF)"
+
+msgid "Sent through Hadir Chat"
+msgstr "أُرسلت عبر حاضر شات"
+
+msgid "The customer's number"
+msgstr "رقم العميل"
+
+msgid "Or a WhatsApp template name"
+msgstr "أو اسم قالب واتساب"
+
+msgid "Template language"
+msgstr "لغة القالب"
+
+msgid "Template values (JSON)"
+msgstr "قيم القالب (JSON)"
+
+msgid "WhatsApp"
+msgstr "واتساب"
+
+msgid "Hadir payment method"
+msgstr "طريقة الدفع (حاضر)"
+
+msgid "The order's payment terms (Hadir Chat uses them to know cash-on-delivery orders)."
+msgstr "شروط الدفع في الطلب (يعرف بها حاضر شات طلبات الدفع عند الاستلام)."
+
+msgid "Hadir Chat"
+msgstr "حاضر شات"
+
+msgid "How this person's answers sent from ERPNext show in Hadir Chat: with their name, or as your company. Set in Hadir Chat."
+msgstr "كيف تظهر ردود هذا الشخص المرسلة من ERPNext في حاضر شات: باسمه أو باسم شركتك. يُضبط من حاضر شات."
+
+msgid "User"
+msgstr "المستخدم"
+
+msgid "Role"
+msgstr "الدور"
+
+msgid "Key generated on"
+msgstr "أنشئت في"
+
+msgid "Next rotation"
+msgstr "التجديد التالي"
+
+msgid "Status"
+msgstr "الحالة"
+
+msgid "Made by this app"
+msgstr "أنشأه التطبيق"
+
+msgid "Only a key this app made is ever replaced or revoked by it."
+msgstr "لا يستبدل التطبيق أو يلغي إلا ما أنشأه بنفسه."
+
+msgid "Connected to Hadir Chat"
+msgstr "مربوط بحاضر شات"
+
+msgid "Code from Hadir Chat"
+msgstr "الرمز من حاضر شات"
+
+msgid "Paste the code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves."
+msgstr "الصق الرمز من حاضر شات («الإعدادات ← التكاملات ← ERPNext») ثم اضغط اربط. هذا كل شيء: يتصل العملاء والطلبات والفواتير وفريقك تلقائيًا."
+
+msgid "Show Hadir chat on my website"
+msgstr "أظهر محادثة حاضر في موقعي"
+
+msgid "Your website visitors chat with your team in Hadir Chat; the sales popup («إشعار المبيعات») shows with it when it is on in Hadir Chat."
+msgstr "يتحدث زوار موقعك مع فريقك في حاضر شات، ويظهر معها «إشعار المبيعات» إذا كان مفعّلًا في حاضر شات."
+
+msgid "Website channel"
+msgstr "قناة الموقع"
+
+msgid "Chat on these pages only"
+msgstr "المحادثة في هذه الصفحات فقط"
+
+msgid "Paths separated by commas, for example /shop, /contact. Empty: every page."
+msgstr "مسارات تفصل بينها فواصل، مثل /shop, /contact. فارغ: كل الصفحات."
+
+msgid "Never show the chat on"
+msgstr "لا تُظهر المحادثة في"
+
+msgid "Paths separated by commas, for example /me."
+msgstr "مسارات تفصل بينها فواصل، مثل /me."
+
+msgid "Hide the chat on phones"
+msgstr "أخفِ المحادثة على الجوال"
+
+msgid "Send customers to Hadir Chat"
+msgstr "أرسل العملاء إلى حاضر شات"
+
+msgid "On by default once connected: new and changed customers appear in Hadir Chat."
+msgstr "يعمل تلقائيًا بعد الربط: يظهر العملاء الجدد والمعدَّلون في حاضر شات."
+
+msgid "Connect without the code"
+msgstr "الربط بدون الرمز"
+
+msgid "Access key from Hadir Chat"
+msgstr "مفتاح الوصول من حاضر شات"
+
+msgid "A Hadir Chat API key with the messaging scope"
+msgstr "مفتاح وصول من حاضر شات بصلاحية الرسائل"
+
+msgid "Access secret from Hadir Chat"
+msgstr "سر الوصول من حاضر شات"
+
+msgid "WhatsApp channel number"
+msgstr "رقم قناة واتساب"
+
+msgid "API URL"
+msgstr "عنوان الواجهة"
+
+msgid "Hadir Chat API, at its own address only."
+msgstr "واجهة حاضر شات، على عنوانها فقط."
+
+msgid "Hadir Chat address"
+msgstr "عنوان حاضر شات"
+
+msgid "Hadir Chat runs only at its own address. A test address can be set only in site_config.json (hadir_chat_engine_url)."
+msgstr "يعمل حاضر شات على عنوانه فقط. يُضبط عنوان الاختبار في site_config.json فقط (hadir_chat_engine_url)."
+
+msgid "Pairing ID"
+msgstr "معرّف الربط"
+
+msgid "Pairing secret"
+msgstr "سر الربط"
+
+msgid "Events URL"
+msgstr "عنوان الأحداث"
+
+msgid "Settings chosen in Hadir Chat"
+msgstr "الإعدادات المختارة في حاضر شات"
+
+msgid "Employee links read at"
+msgstr "آخر قراءة لربط الفريق"
+
+msgid "The customer has not written in the last 24 hours: choose a WhatsApp template."
+msgstr "لم يراسلك العميل خلال آخر 24 ساعة: اختر قالب واتساب."
+
+msgid "This template cannot carry the PDF. Choose a template with a document, or send without the PDF."
+msgstr "هذا القالب لا يحمل ملف PDF. اختر قالبًا فيه مستند، أو أرسل بدون الملف."
+
+msgid "This customer asked not to receive messages."
+msgstr "طلب هذا العميل ألّا تصله رسائل."
+
+msgid "This contact is private in Hadir Chat."
+msgstr "جهة الاتصال هذه خاصة في حاضر شات."
+
+msgid "The customer's phone number is not valid."
+msgstr "رقم هاتف العميل غير صحيح."
+
+msgid "This customer does not belong to the document."
+msgstr "هذا العميل ليس عميل المستند."
+
+msgid "This record has no PDF to attach."
+msgstr "لا يوجد ملف PDF لهذا السجل."
+
+msgid "Hadir Chat did not send it ({0})."
+msgstr "لم يرسله حاضر شات ({0})."
+
+msgid "This document is no longer open."
+msgstr "هذا المستند لم يعد مفتوحًا."
+
+msgid "Payment links are not set up in Hadir Chat yet."
+msgstr "روابط الدفع غير مفعّلة في حاضر شات بعد."
+
+msgid "Hadir Chat cannot find this document yet; try again in a minute."
+msgstr "لم يجد حاضر شات هذا المستند بعد؛ حاول بعد دقيقة."
+
+msgid "Hadir Chat did not make the link ({0})."
+msgstr "لم يُنشئ حاضر شات الرابط ({0})."
+
+msgid "Anyone who manages this ERPNext server can read and answer your Hadir Chat conversations through it. Replies sent from ERPNext show in Hadir Chat as «عبر ERPNext» with the employee's name."
+msgstr "من يدير خادم ERPNext هذا يستطيع قراءة محادثاتك في حاضر شات والرد عليها من خلاله. تظهر الردود المرسلة من ERPNext في حاضر شات بعبارة «عبر ERPNext» مع اسم الموظف."

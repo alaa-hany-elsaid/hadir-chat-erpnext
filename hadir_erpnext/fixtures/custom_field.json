@@ -7,7 +7,7 @@
   "fieldtype": "Data",
   "read_only": 1,
   "insert_after": "payment_terms_template",
-  "description": "cod for cash on delivery, else the payment gateway's name (Hadir Chat).",
+  "description": "The order's payment terms (Hadir Chat uses them to know cash-on-delivery orders).",
   "name": "Sales Order-hadir_payment_method"
  },
  {
@@ -20,7 +20,7 @@
   "read_only": 1,
   "insert_after": "enabled",
   "no_copy": 1,
-  "description": "Who a reply sent from ERPNext is attributed to in Hadir Chat. Mapped automatically when your login is your Hadir Chat email, or by an administrator in Hadir Chat. It grants nothing.",
+  "description": "How this person's answers sent from ERPNext show in Hadir Chat: with their name, or as your company. Set in Hadir Chat.",
   "name": "User-hadir_link_state"
  }
 ]
