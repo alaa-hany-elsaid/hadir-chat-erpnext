@@ -474,6 +474,7 @@ def push_members(users=None, first=False):
 			if not user:
 				continue
 			_store_link_state(user.name, row.get("status"))
+			frappe.db.set_value("User", user.name, "hadir_pending_admin", 1 if row.get("pending_admin_confirmation") else 0, update_modified=False)
 
 
 # Contract v4.1 §3: mapping only says who a reply sent from ERPNext is attributed to; it grants nothing.
@@ -498,6 +499,7 @@ def read_member_states():
 		name = row.get("external_user_id")
 		if name and frappe.db.exists("User", name):
 			_store_link_state(name, row.get("status"))
+			frappe.db.set_value("User", name, "hadir_pending_admin", 1 if row.get("pending_admin_confirmation") else 0, update_modified=False)
 	frappe.db.set_value("Hadir Settings", None, "members_synced_at", frappe.utils.now_datetime().isoformat())
 
 

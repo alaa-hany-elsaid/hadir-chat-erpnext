@@ -247,6 +247,8 @@ SEND_ERRORS = {
 	"partner_mismatch": "This customer does not belong to the document.",
 	"no_document": "This record has no PDF to attach.",
 	"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
+	"record_not_this_customer": "This document is not for this conversation's customer.",
+	"not_allowed": "Hadir Chat does not allow this for your account.",
 	"blocked": "Stopped: ask a Hadir Chat administrator.",
 }
 
@@ -303,7 +305,8 @@ def customer_link(doctype: str, name: str):
 	if not pairing.is_paired():
 		frappe.throw(_("This site is not connected to Hadir Chat yet."))
 	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16), **check_send(doctype, name)})
-	errors = {"not_open": "This document is no longer open.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
+	errors = {"not_open": "This document is no longer open.", "record_not_this_customer": "This document is not for this conversation's customer.",
+	          "not_allowed": "Hadir Chat does not allow this for your account.", "not_customer_document": "Only a confirmed customer document can be sent from ERPNext.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
 	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute."}
 	try:
 		answer = pairing.client().request("POST", path, body)

@@ -27,7 +27,7 @@ web_include_js = ["/assets/hadir_erpnext/js/hadir_widget.js"]
 fixtures = [
 	{
 		"dt": "Custom Field",
-		"filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_link_state"]]],
+		"filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_link_state", "User-hadir_pending_admin"]]],
 	},
 ]
 
