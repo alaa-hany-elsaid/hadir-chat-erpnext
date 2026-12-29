@@ -20,5 +20,18 @@
   "default": "0",
   "description": "Hadir Chat may act in ERPNext as you (your own permissions) when you work from Hadir Chat. Only you can turn this on.",
   "name": "User-hadir_key_opt_in"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "User",
+  "fieldname": "hadir_link_state",
+  "label": "Hadir Chat link",
+  "fieldtype": "Select",
+  "options": "\nlinked\npending_confirmation\nunlinked\nno_match",
+  "read_only": 1,
+  "insert_after": "hadir_key_opt_in",
+  "no_copy": 1,
+  "description": "Hadir Chat links you by your ERPNext login; you confirm the link inside Hadir Chat («اربط حسابي بحاضر»).",
+  "name": "User-hadir_link_state"
  }
 ]

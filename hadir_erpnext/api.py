@@ -115,11 +115,8 @@ def link_every_employee():
 	return {"ok": True, "queued": True}
 
 
-# Guest by design: the engine calls it without a session. The request is refused (401) unless it is
-# signed with this site's pairing secret and the signature is not a replay.
-@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
-def sync_members():
-	"""Engine → app: signed with the pairing secret; the app then pushes its employees."""
+def _signed_by_hadir():
+	"""True when the request is signed with this site's pairing secret and is not a replay (±5 minutes)."""
 	import time
 
 	req = frappe.request
@@ -127,7 +124,8 @@ def sync_members():
 	sig = req.headers.get("X-Hadir-Signature", "")
 	path = req.path + (("?" + req.query_string.decode()) if req.query_string else "")
 	ok = (
-		req.headers.get("X-Hadir-Pairing") == s.pairing_id
+		bool(s.pairing_id)
+		and req.headers.get("X-Hadir-Pairing") == s.pairing_id
 		and verify(
 			s.get_password("pairing_secret", raise_exception=False),
 			req.headers.get("X-Hadir-Timestamp"),
@@ -138,15 +136,42 @@ def sync_members():
 		)
 		and sig not in _SEEN
 	)
-	if not ok:
+	if ok:
+		_SEEN[sig] = time.time()
+	return ok
+
+
+# Guest by design: the engine calls these without a session. A request is refused (401) unless it is
+# signed with this site's pairing secret and the signature is not a replay.
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+def sync_members():
+	"""Engine → app: the app then pushes its employees."""
+	if not _signed_by_hadir():
 		frappe.local.response.http_status_code = 401
 		return {"error_code": "signature_invalid"}
-	_SEEN[sig] = time.time()
 	# Only after the signature check; it only queues the employee push (System Manager work).
 	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
 	frappe.enqueue("hadir_erpnext.pairing.push_members", queue="short", first=True)
 	frappe.local.response.http_status_code = 202
 	return {"status": "queued"}
+
+
+@frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
+def settings_changed():
+	"""Engine → app (contract v3 §7): an administrator saved the settings in Hadir; keep them at once."""
+	import json
+
+	if not _signed_by_hadir():
+		frappe.local.response.http_status_code = 401
+		return {"error_code": "signature_invalid"}
+	try:
+		body = json.loads(frappe.request.get_data(as_text=True) or "{}")
+	except ValueError:
+		frappe.local.response.http_status_code = 422
+		return {"error_code": "invalid_body"}
+	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
+	pairing.store_engine_settings(body.get("settings"))
+	return {"status": "stored"}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -167,12 +192,11 @@ def invoice_share_link(name: str):
 
 
 def set_payment_method(doc, method=None):
-	"""Sales Order before_save: hadir_payment_method = cod for cash on delivery (from the payment terms), else
-	the payment gateway's name when the Webshop checkout recorded one."""
-	if doc.get("hadir_payment_method"):
-		return
-	terms = (doc.get("payment_terms_template") or "").lower()
-	if any(w in terms for w in ("cod", "cash on delivery", "الدفع عند الاستلام", "كاش")):
-		doc.hadir_payment_method = "cod"
-	elif doc.get("payment_gateway"):
-		doc.hadir_payment_method = doc.payment_gateway
+	"""Sales Order before_save: hadir_payment_method = the order's payment terms template (its name, the id
+	the merchant picks from in Hadir's «cod_payment_methods» setting). The app no longer guesses cash on
+	delivery from a name: Hadir decides it from the merchant's choice and from whether the order was paid
+	online (advance paid / a Payment Request), owner decision 2026-12-29. ERPNext 15 and 16 have no
+	payment_gateway field on the Sales Order."""
+	terms = doc.get("payment_terms_template") or ""
+	if terms and doc.get("hadir_payment_method") != terms:
+		doc.hadir_payment_method = terms

@@ -16,7 +16,10 @@
   "signing_secret",
   "base_url",
   "inbox_id",
-  "sync_contacts"
+  "sync_contacts",
+  "engine_section",
+  "engine_settings",
+  "members_synced_at"
  ],
  "fields": [
   {
@@ -95,6 +98,25 @@
    "fieldname": "sync_contacts",
    "fieldtype": "Check",
    "label": "Send new and changed customers to Hadir Chat"
+  },
+  {
+   "fieldname": "engine_section",
+   "fieldtype": "Section Break",
+   "label": "From Hadir Chat",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "engine_settings",
+   "fieldtype": "Code",
+   "options": "JSON",
+   "label": "Settings chosen in Hadir Chat",
+   "read_only": 1
+  },
+  {
+   "fieldname": "members_synced_at",
+   "fieldtype": "Data",
+   "label": "Employee links read at",
+   "read_only": 1
   }
  ],
  "issingle": 1,

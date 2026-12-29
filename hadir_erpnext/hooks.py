@@ -12,6 +12,7 @@ doctype_js = {
 	"Quotation": "public/js/hadir_whatsapp.js",
 	"Sales Order": "public/js/hadir_whatsapp.js",
 	"Sales Invoice": "public/js/hadir_whatsapp.js",
+	"User": "public/js/hadir_link.js",
 }
 
 # The Sales Order payment field and the employee's opt-in. The two roles and the read-only
@@ -20,7 +21,7 @@ doctype_js = {
 fixtures = [
 	{
 		"dt": "Custom Field",
-		"filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_key_opt_in"]]],
+		"filters": [["name", "in", ["Sales Order-hadir_payment_method", "User-hadir_key_opt_in", "User-hadir_link_state"]]],
 	},
 ]
 
@@ -59,7 +60,12 @@ doc_events = {
 	},
 	# Bin quantities change through db_set (no on_update): every stock ledger entry hints its Bin.
 	"Stock Ledger Entry": {"after_insert": "hadir_erpnext.pairing.hint_bin"},
-	"User": {"after_insert": _hint, "on_update": _hint, "validate": "hadir_erpnext.api.guard_opt_in"},
+	"User": {
+		"after_insert": _hint,
+		"on_update": _hint,
+		"after_rename": "hadir_erpnext.pairing.hint_user_renamed",
+		"validate": "hadir_erpnext.api.guard_opt_in",
+	},
 }
 
 scheduler_events = {"cron": {"*/15 * * * *": ["hadir_erpnext.pairing.heartbeat"]}}
