@@ -86,9 +86,20 @@ const hadirSendWithKey = async (frm) => {
 	d.show();
 };
 
+// Contract v4.2: only confirmed customer documents (submitted; a quotation still open; a received customer payment).
+const hadirIsCustomerDocument = (frm) => {
+	const d = frm.doc;
+	if (["Customer", "Lead"].includes(frm.doctype)) return true;
+	if (d.docstatus !== 1) return false;
+	if (frm.doctype === "Quotation") return !["Lost", "Cancelled", "Expired"].includes(d.status);
+	if (frm.doctype === "Payment Entry") return d.payment_type === "Receive" && d.party_type === "Customer";
+	return true;
+};
+
 const hadirWhatsapp = (frm) => {
 	if (
 		frm.is_new() ||
+		!hadirIsCustomerDocument(frm) ||
 		!(frappe.user.has_role("Hadir Send WhatsApp") || frappe.user.has_role("System Manager"))
 	)
 		return;

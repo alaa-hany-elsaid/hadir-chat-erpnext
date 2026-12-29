@@ -246,6 +246,8 @@ SEND_ERRORS = {
 	"invalid_phone": "The customer's phone number is not valid.",
 	"partner_mismatch": "This customer does not belong to the document.",
 	"no_document": "This record has no PDF to attach.",
+	"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
+	"blocked": "Stopped: ask a Hadir Chat administrator.",
 }
 
 
@@ -265,7 +267,8 @@ def send_through_pairing(doctype: str, name: str, option: str, values: str = "",
 	partner = _record_partner(doctype, name)
 	if not partner:
 		frappe.throw(_("This record has no customer."))
-	body = {"user": frappe.session.user, "inbox_id": int(inbox_id), "partner": partner, "idempotency_key": secrets.token_hex(16)}
+	body = {"user": frappe.session.user, "inbox_id": int(inbox_id), "partner": partner, "idempotency_key": secrets.token_hex(16),
+	        **check_send(doctype, name)}
 	if template_id:
 		body["template_id"] = template_id
 		body["params"] = [v.strip() for v in (values or "").splitlines() if v.strip()]
@@ -299,7 +302,7 @@ def customer_link(doctype: str, name: str):
 		frappe.throw(_("Not available here."))
 	if not pairing.is_paired():
 		frappe.throw(_("This site is not connected to Hadir Chat yet."))
-	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16)})
+	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16), **check_send(doctype, name)})
 	errors = {"not_open": "This document is no longer open.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
 	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute."}
 	try:
@@ -307,3 +310,33 @@ def customer_link(doctype: str, name: str):
 	except HadirError as e:
 		frappe.throw(_(errors.get(e.code, "Hadir Chat did not make the link ({0}).")).format(e.code or e.status))
 	return {"url": answer.get("url"), "expires_at": answer.get("expires_at")}
+
+
+# ---------------------------------------------------------------- contract v4.2: who may send, from which record
+STOPPED = "Stopped: ask a Hadir Chat administrator."
+
+
+def _customer_document(doctype, name):
+	"""A confirmed customer document (v4.2), or the customer / lead itself."""
+	if doctype in ("Customer", "Lead"):
+		return True
+	doc = frappe.get_doc(doctype, name)
+	if doctype in ("Sales Invoice", "Sales Order", "Delivery Note", "POS Invoice"):
+		return doc.docstatus == 1
+	if doctype == "Quotation":
+		return doc.docstatus == 1 and doc.status not in ("Lost", "Cancelled", "Expired")
+	if doctype == "Payment Entry":
+		return doc.docstatus == 1 and doc.payment_type == "Receive" and doc.party_type == "Customer"
+	return False
+
+
+def check_send(doctype, name):
+	"""Before any send or link: not stopped in Hadir, a confirmed customer document, and the user can read it themselves.
+	Returns the flags Hadir needs (record_checked, sender_role)."""
+	if frappe.db.get_value("User", frappe.session.user, "hadir_link_state") == "blocked":
+		frappe.throw(_(STOPPED))
+	if not _customer_document(doctype, name):
+		frappe.throw(_("Only a confirmed customer document can be sent from ERPNext."))
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+	roles = frappe.get_roles(frappe.session.user)
+	return {"record_checked": True, "sender_role": "Hadir Send WhatsApp" in roles or "System Manager" in roles}

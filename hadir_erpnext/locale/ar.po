@@ -338,3 +338,18 @@ msgstr "لم يُنشئ حاضر شات الرابط ({0})."
 
 msgid "Anyone who manages this ERPNext server can read and answer your Hadir Chat conversations through it. Replies sent from ERPNext show in Hadir Chat as «عبر ERPNext» with the employee's name."
 msgstr "من يدير خادم ERPNext هذا يستطيع قراءة محادثاتك في حاضر شات والرد عليها من خلاله. تظهر الردود المرسلة من ERPNext في حاضر شات بعبارة «عبر ERPNext» مع اسم الموظف."
+
+msgid "Stopped: ask a Hadir Chat administrator."
+msgstr "موقوف، اطلب من مدير حاضر."
+
+msgid "Only a confirmed customer document can be sent from ERPNext."
+msgstr "يُرسل من ERPNext مستند عميل مؤكَّد فقط."
+
+msgid "blocked"
+msgstr "موقوف"
+
+msgid "mapped"
+msgstr "باسمه"
+
+msgid "unmapped"
+msgstr "باسم الشركة"

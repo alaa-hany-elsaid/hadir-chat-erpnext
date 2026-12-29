@@ -477,7 +477,7 @@ def push_members(users=None, first=False):
 
 
 # Contract v4.1 §3: mapping only says who a reply sent from ERPNext is attributed to; it grants nothing.
-LINK_STATES = ("mapped", "unmapped")
+LINK_STATES = ("mapped", "unmapped", "blocked")
 
 
 def _store_link_state(user, status):
