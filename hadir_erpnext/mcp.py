@@ -381,21 +381,21 @@ TOOLS = {
 		hold_stock,
 		"write",
 		"Staff: reserve stock for a sales order (after the employee confirms)",
-		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S}, ["item_code", "qty"]),
+		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S, "idempotency_key": S}, ["item_code", "qty", "idempotency_key"]),
 	),
 	"erpnext.confirm_delivery": (
 		confirm_delivery,
 		"write",
 		"Staff: make and submit the delivery note (after the employee confirms)",
-		_s({"sales_order": S, "delivery_note": S}),
+		_s({"sales_order": S, "delivery_note": S, "idempotency_key": S}, ["idempotency_key"]),
 	),
 	"erpnext.record_payment": (
 		record_payment,
 		"write",
 		"Staff: record a customer payment on an invoice (after the employee confirms)",
 		_s(
-			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S},
-			["invoice", "amount_minor", "currency", "mode_of_payment"],
+			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S, "idempotency_key": S},
+			["invoice", "amount_minor", "currency", "mode_of_payment", "idempotency_key"],
 		),
 	),
 	"erpnext.add_comment": (
@@ -405,6 +405,9 @@ TOOLS = {
 		_s({"doctype": S, "name": S, "content": S}, ["doctype", "name", "content"]),
 	),
 }
+
+
+STAFF_TOOLS = {"erpnext.hold_stock", "erpnext.confirm_delivery", "erpnext.record_payment"}
 
 
 def _reply(payload, status=200):
@@ -469,8 +472,19 @@ def handle():
 		tool = TOOLS.get(params.get("name"))
 		if not tool:
 			return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "unknown tool"}})
+		args = params.get("arguments") or {}
+		staff_tool = params.get("name") in STAFF_TOOLS
+		cache_key = None
+		if staff_tool:
+			if not args.get("idempotency_key"):
+				return _reply({"jsonrpc": "2.0", "id": mid, "result": {"isError": True, "content": [
+					{"type": "text", "text": json.dumps({"error": "idempotency_key_required", "message": "idempotency_key is required"})}]}})
+			cache_key = f"hadir_tool:{frappe.session.user}:{params.get('name')}:{args['idempotency_key'][:64]}"
+			done = frappe.cache().get_value(cache_key)
+			if done:
+				return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": done}]}})
 		try:
-			result = tool[0](params.get("arguments") or {})
+			result = tool[0](args)
 		except ToolRefused as e:
 			frappe.db.rollback()
 			return _reply(
@@ -498,13 +512,9 @@ def handle():
 					"result": {"isError": True, "content": [{"type": "text", "text": str(e)}]},
 				}
 			)
-		return _reply(
-			{
-				"jsonrpc": "2.0",
-				"id": mid,
-				"result": {
-					"content": [{"type": "text", "text": json.dumps(result, ensure_ascii=False, default=str)}]
-				},
-			}
-		)
+		text = json.dumps(result, ensure_ascii=False, default=str)
+		if cache_key:
+			frappe.db.commit()  # the tool's write is kept before its answer is remembered
+			frappe.cache().set_value(cache_key, text, expires_in_sec=24 * 3600)
+		return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 	return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})

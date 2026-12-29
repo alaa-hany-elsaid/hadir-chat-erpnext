@@ -4,6 +4,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "control_notice",
   "pairing_section",
   "engine_url",
   "pairing_code",
@@ -22,6 +23,12 @@
   "members_synced_at"
  ],
  "fields": [
+  {
+   "fieldname": "control_notice",
+   "fieldtype": "HTML",
+   "label": "",
+   "options": "<div class=\"alert alert-warning\" dir=\"auto\">«من يتحكم في خادم ERPNext يستطيع التصرّف باسم الموظفين المربوطين في حاضر» <br>Whoever controls this ERPNext server can act as the employees linked in Hadir Chat. Every reply sent from ERPNext is recorded in Hadir Chat as «عبر ERPNext» with the employee's name.</div>"
+  },
   {
    "fieldname": "pairing_section",
    "fieldtype": "Section Break",

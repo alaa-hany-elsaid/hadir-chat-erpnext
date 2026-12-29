@@ -171,6 +171,8 @@ def settings_changed():
 		return {"error_code": "invalid_body"}
 	frappe.set_user("Administrator")  # nosemgrep: frappe-setuser
 	pairing.store_engine_settings(body.get("settings"))
+	if isinstance(body.get("rights"), list):
+		pairing._store_rights(body["rights"])
 	return {"status": "stored"}
 
 
@@ -183,8 +185,19 @@ def invoice_share_link(name: str):
 
 	frappe.has_permission("Sales Invoice", "read", doc=name, throw=True)
 	doc = frappe.get_doc("Sales Invoice", name)
-	expires = add_days(nowdate(), 7)
-	key = doc.get_document_share_key(expires_on=expires)
+	live = frappe.get_all(
+		"Document Share Key",
+		filters={"reference_doctype": "Sales Invoice", "reference_docname": name, "expires_on": [">", nowdate()],
+		         "owner": ["in", pairing._share_key_owners()]},
+		fields=["key", "expires_on"],
+		order_by="expires_on desc",
+		limit=1,
+	)
+	if live:
+		key, expires = live[0].key, live[0].expires_on
+	else:
+		expires = add_days(nowdate(), 7)
+		key = doc.get_document_share_key(expires_on=expires)
 	url = get_url(
 		f"/printview?doctype=Sales%20Invoice&name={frappe.utils.quote(name)}&key={key}&format=Standard"
 	)

@@ -20,16 +20,16 @@ AUTOMATION_ROLE = "Hadir Automation"
 # Exactly what the engine does with the automation credential (contract v2, R3): no delete anywhere.
 # Staff-initiated writes use the employee's own key; this user is the fallback and the engine's background work.
 AUTOMATION_PERMS = {
-	"Sales Order": ("read", "write", "submit", "cancel"),
-	"Delivery Note": ("read", "create", "submit"),
-	"Quotation": ("read", "create"),
+	"Sales Order": ("read",),
+	"Delivery Note": ("read",),
+	"Quotation": ("read",),
 	"Customer": ("read", "create"),
 	"Contact": ("read",),
 	"Address": ("read",),
-	"Lead": ("read", "create"),
+	"Lead": ("read",),
 	"Comment": ("create",),
-	"Payment Entry": ("read", "create", "submit"),
-	"Sales Invoice": ("read", "create", "submit"),
+	"Payment Entry": ("read",),
+	"Sales Invoice": ("read",),
 	"Company": ("read",),
 	"Global Defaults": ("read",),
 	"System Settings": ("read",),
@@ -42,6 +42,14 @@ AUTOMATION_PERMS = {
 	"Account": ("read",),
 	"Price List": ("read",),
 	"POS Invoice": ("read",),
+	"Coupon Code": ("read",),
+}
+# Contract v4 §E9: granted only while the feature that needs them is on (Hadir's heartbeat `rights` / settings_changed).
+AUTOMATION_FEATURE_PERMS = {
+	"accept_links": {"Sales Order": ("create", "submit")},
+	"invoice_on_order_confirm": {"Sales Invoice": ("create", "submit")},
+	"payment_links": {"Payment Entry": ("create", "submit")},
+	"coupons": {"Coupon Code": ("create",)},
 }
 AI_DOCTYPES = [
 	"Item",
@@ -123,12 +131,30 @@ def setup_roles():
 	_setup_automation_role()
 
 
-def _setup_automation_role():
-	"""«Hadir Automation»: exactly AUTOMATION_PERMS, set with Frappe's own permission API (which copies
-	each doctype's standard permissions first, so no other role changes)."""
+def _automation_perms(rights=None):
+	"""The base rights plus those of each feature Hadir says is on (v4 §E9)."""
+	if rights is None:
+		rights = engine_setting("rights", []) or []
+	perms = {d: set(p) for d, p in AUTOMATION_PERMS.items()}
+	for feature in rights:
+		for doctype, ptypes in AUTOMATION_FEATURE_PERMS.get(feature, {}).items():
+			perms.setdefault(doctype, set()).update(ptypes)
+	return perms
+
+
+def apply_automation_rights(rights=None):
+	"""Called at install, on settings_changed and from the heartbeat: the role holds exactly what is on."""
+	_setup_automation_role(_automation_perms(rights))
+
+
+def _setup_automation_role(perms=None):
+	"""«Hadir Automation»: exactly `perms` (default: the base rights plus the features on), set with Frappe's
+	own permission API (which copies each doctype's standard permissions first, so no other role changes)."""
 	from frappe.permissions import add_permission, update_permission_property
 
-	for doctype, ptypes in AUTOMATION_PERMS.items():
+	if perms is None:
+		perms = _automation_perms()
+	for doctype, ptypes in perms.items():
 		if not frappe.db.exists("DocType", doctype):
 			continue
 		if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}):
@@ -210,6 +236,13 @@ def _technical_user(email, first_name, roles, role_key):
 
 def _ai_user():
 	return _technical_user(AI_USER, "حاضر AI", [AI_ROLE], "ai")
+
+
+def _safe(e):
+	"""What an error log may hold: the status and code only, never a message that could echo personal data."""
+	if isinstance(e, HadirError):
+		return f"HTTP {e.status} {e.code or ''}".strip()
+	return type(e).__name__
 
 
 def _commit_for_hadir():
@@ -334,12 +367,28 @@ def do_pair(code):
 	return answer.get("account") or {}
 
 
+def _share_key_owners():
+	members = frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user")
+	return sorted(set(members) | {AI_USER, BOT_USER})
+
+
+def delete_share_keys():
+	"""Every Document Share Key the app made (through invoice_share_link, by the app's users or an employee's
+	app-made key), v4 §E12."""
+	for name in frappe.get_all(
+		"Document Share Key",
+		filters={"reference_doctype": "Sales Invoice", "owner": ["in", _share_key_owners()]},
+		pluck="name",
+	):
+		frappe.delete_doc("Document Share Key", name, ignore_permissions=True, force=True)
+
+
 def push_members_job():
 	"""Background: link every employee after pairing; a failure is logged and the heartbeat retries."""
 	try:
 		push_members(first=True)
 	except Exception as e:  # noqa: BLE001 -- logged, not raised: the heartbeat's sync_members retries
-		frappe.log_error(title="Hadir Chat employees", message=str(e))
+		frappe.log_error(title="Hadir Chat employees", message=_safe(e))
 
 
 def do_unpair():
@@ -348,7 +397,7 @@ def do_unpair():
 		if is_paired():
 			client().request("DELETE", "/api/v1/hadir/erpnext/pair")
 	except HadirError as e:
-		frappe.log_error(title="Hadir Chat unpair", message=str(e))
+		frappe.log_error(title="Hadir Chat unpair", message=_safe(e))
 	# Whatever Hadir answered: every secret this app made is cleared, employees' included
 	# (the app made those only after the employee opted in, and never over a key it did not make).
 	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
@@ -359,8 +408,13 @@ def do_unpair():
 			frappe.db.set_value("User", user, "enabled", 0)
 	# Rows kept for the two technical users, so a later pairing knows the app made them.
 	frappe.db.delete("Hadir Member Key", {"role": "member"})
+	delete_share_keys()
+	# Every employee link ends with the pairing.
+	for user in frappe.get_all("User", filters={"hadir_link_state": ["is", "set"]}, pluck="name"):
+		frappe.db.set_value("User", user, "hadir_link_state", "unlinked", update_modified=False)
 	s = settings()
 	s.pairing_id = s.events_url = None
+	s.engine_settings = s.members_synced_at = None
 	s.pairing_secret = None
 	s.paired = 0
 	s.flags.ignore_permissions = True
@@ -448,9 +502,39 @@ def link_my_account():
 		frappe.throw(_("Only an employee can link their own account."))
 	if not is_paired():
 		frappe.throw(_("This site is not paired with Hadir Chat yet."))
-	answer = client().request("POST", f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/link_request", {})
+	answer = client().request(
+		"POST",
+		f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/link_request",
+		{"idempotency_key": frappe.generate_hash(length=32)},
+	)
 	_store_link_state(user, "pending_confirmation")
-	return {"url": answer.get("url"), "code": answer.get("code"), "expires_at": answer.get("expires_at")}
+	return {"url": answer.get("url"), "expires_at": answer.get("expires_at")}
+
+
+LINK_ERRORS = {
+	"code_invalid": "The code is not right. Check it in Hadir Chat and type it again.",
+	"code_expired": "The code has expired. Start again with «Link my account to Hadir Chat».",
+	"too_many_attempts": "Too many wrong codes. Start again with «Link my account to Hadir Chat».",
+	"already_linked": "This account or your Hadir Chat account is already linked. Remove the old link in Hadir Chat first.",
+	"admin_requires_mapping": "A Hadir Chat administrator is linked by another administrator in Hadir Chat.",
+}
+
+
+@frappe.whitelist(methods=["POST"])
+def complete_my_link(code: str):
+	"""The 6-character code Hadir showed after «تأكيد» (v4 §A3): typed here by the employee, for their own user."""
+	user = frappe.session.user
+	if user in SKIP_USERS or frappe.db.get_value("User", user, "user_type") != "System User":
+		frappe.throw(_("Only an employee can link their own account."))
+	code = (code or "").strip().upper()
+	try:
+		answer = client().request(
+			"POST", f"/api/v1/hadir/erpnext/members/{frappe.utils.quote(user, safe='')}/link_complete", {"code": code}
+		)
+	except HadirError as e:
+		frappe.throw(_(LINK_ERRORS.get(e.code, "Hadir Chat did not accept the code.")))
+	_store_link_state(user, answer.get("status") or "linked")
+	return {"status": answer.get("status") or "linked"}
 
 
 def store_engine_settings(values):
@@ -459,6 +543,19 @@ def store_engine_settings(values):
 
 	if isinstance(values, dict):
 		frappe.db.set_value("Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True))
+
+
+def _store_rights(rights):
+	import json
+
+	raw = frappe.db.get_single_value("Hadir Settings", "engine_settings")
+	try:
+		values = json.loads(raw) if raw else {}
+	except ValueError:
+		values = {}
+	values["rights"] = sorted(set(rights))
+	frappe.db.set_value("Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True))
+	apply_automation_rights(values["rights"])
 
 
 def engine_setting(key, default=None):
@@ -492,7 +589,7 @@ def push_member_key(user, force=False):
 				{"status": "existing_api_key"},
 			)
 		except HadirError as e:
-			frappe.log_error(title="Hadir Chat employee key", message=str(e))
+			frappe.log_error(title="Hadir Chat employee key", message=_safe(e))
 		return
 	if not force and ours and not _due(user, "member"):
 		return
@@ -560,6 +657,8 @@ def heartbeat():
 			},
 		)
 		store_engine_settings(answer.get("settings"))
+		if "rights" in answer and sorted(answer.get("rights") or []) != sorted(engine_setting("rights", []) or []):
+			_store_rights(answer.get("rights") or [])
 		if answer.get("sync_members"):
 			push_members(first=True)
 		if answer.get("members_changed"):
@@ -574,7 +673,7 @@ def heartbeat():
 				push_member_key(row.user, force=True)
 	except HadirError as e:
 		# Logged, not raised: the next run tries again.
-		frappe.log_error(title="Hadir Chat heartbeat", message=str(e))
+		frappe.log_error(title="Hadir Chat heartbeat", message=_safe(e))
 
 
 # ---------------------------------------------------------------- doc-event hints (after commit)
@@ -656,7 +755,7 @@ def send_hints(events):
 			)
 	except HadirError as e:
 		# Best effort: the engine also polls by `modified` every 5 minutes.
-		frappe.log_error(title="Hadir Chat event hint", message=str(e))
+		frappe.log_error(title="Hadir Chat event hint", message=_safe(e))
 
 
 # ---------------------------------------------------------------- customers after commit
@@ -766,11 +865,11 @@ def send_customers(names):
 			except HadirError as e:
 				for r in chunk:
 					_retry_later(r["external_id"])
-				frappe.log_error(title="Hadir Chat contact push", message=str(e))
+				frappe.log_error(title="Hadir Chat contact push", message=_safe(e))
 				continue
 			for result in answer.get("results") or []:
 				if result.get("status") == "refused":
-					frappe.log_error(title="Hadir Chat contact refused", message=f"{result.get('external_id')}: {result.get('reason')}")
+					frappe.log_error(title="Hadir Chat contact refused", message=f"reason: {result.get('reason') or 'unknown'}")
 				_forget_retry(result.get("external_id"))
 		return
 	for d in docs:
@@ -809,10 +908,10 @@ def send_customer(name):
 		if e.status in (400, 404, 409, 422):
 			# Refused as it is (an invalid phone, a duplicate): retrying the same data cannot help.
 			_forget_retry(name)
-			frappe.log_error(title="Hadir Chat contact refused", message=f"{name}: {e}")
+			frappe.log_error(title="Hadir Chat contact refused", message=_safe(e))
 			return
 		_retry_later(name)
-		frappe.log_error(title="Hadir Chat contact push", message=str(e))
+		frappe.log_error(title="Hadir Chat contact push", message=_safe(e))
 
 
 def _forget_retry(name):
