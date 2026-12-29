@@ -387,3 +387,7 @@ msgstr "{0} غير مقروءة"
 #: hadir_erpnext/api.py
 msgid "This template needs the document: tick «Attach the document (PDF)»."
 msgstr "هذا القالب يحتاج المستند: فعّل «أرفق المستند (PDF)»."
+
+#: hadir_erpnext/api.py
+msgid "ERPNext did not answer Hadir Chat in time; try again in a minute."
+msgstr "لم يردّ ERPNext على حاضر شات في الوقت المناسب، حاول بعد دقيقة."

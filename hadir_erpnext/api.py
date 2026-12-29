@@ -248,6 +248,7 @@ SEND_ERRORS = {
 	"no_document": "This record has no PDF to attach.",
 	"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
 	"record_not_this_customer": "This document is not for this conversation's customer.",
+	"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.",
 	"document_required": "This template needs the document: tick «Attach the document (PDF)».",
 	"not_allowed": "Hadir Chat does not allow this for your account.",
 	"blocked": "Stopped: ask a Hadir Chat administrator.",
@@ -308,6 +309,8 @@ def customer_link(doctype: str, name: str):
 	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16), **check_send(doctype, name)})
 	errors = {"not_open": "This document is no longer open.", "record_not_this_customer": "This document is not for this conversation's customer.",
 	          "document_required": "This template needs the document: tick «Attach the document (PDF)».",
+	          "unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.",
+	          "no_gateway": "Payment links are not set up in Hadir Chat yet.",
 	          "not_allowed": "Hadir Chat does not allow this for your account.", "not_customer_document": "Only a confirmed customer document can be sent from ERPNext.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
 	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute."}
 	try:
