@@ -241,13 +241,13 @@ msgid "Chat on these pages only"
 msgstr "المحادثة في هذه الصفحات فقط"
 
 msgid "Paths separated by commas, for example /shop, /contact. Empty: every page."
-msgstr "مسارات تفصل بينها فواصل، مثل ⁨/shop⁩ و⁨/contact⁩. فارغ: كل الصفحات."
+msgstr "مسارات تفصل بينها فواصل، مثل <bdi dir=\"ltr\">/shop</bdi> و<bdi dir=\"ltr\">/contact</bdi>. فارغ: كل الصفحات."
 
 msgid "Never show the chat on"
 msgstr "لا تُظهر المحادثة في"
 
 msgid "Paths separated by commas, for example /me."
-msgstr "مسارات تفصل بينها فواصل، مثل ⁨/me⁩."
+msgstr "مسارات تفصل بينها فواصل، مثل <bdi dir=\"ltr\">/me</bdi>."
 
 msgid "Hide the chat on phones"
 msgstr "أخفِ المحادثة على الجوال"
