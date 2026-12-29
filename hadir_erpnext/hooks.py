@@ -9,9 +9,9 @@ required_apps = ["erpnext"]
 # «WhatsApp» on the customer, the quotation, the sales order and the invoice.
 doctype_js = {
 	"Customer": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
-	"Quotation": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"Quotation": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js", "public/js/hadir_links.js"],
 	"Sales Order": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
-	"Sales Invoice": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js"],
+	"Sales Invoice": ["public/js/hadir_whatsapp.js", "public/js/hadir_conversations.js", "public/js/hadir_links.js"],
 	"POS Invoice": "public/js/hadir_whatsapp.js",
 	"Lead": "public/js/hadir_whatsapp.js",
 	"Payment Entry": "public/js/hadir_whatsapp.js",

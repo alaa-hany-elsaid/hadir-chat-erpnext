@@ -280,3 +280,30 @@ def send_through_pairing(doctype: str, name: str, option: str, values: str = "",
 	except HadirError as e:
 		frappe.throw(_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status))
 	return {"status": answer.get("status"), "conversation_id": answer.get("conversation_id")}
+
+
+# ---------------------------------------------------------------- links for customers (owner item 8, contract v4 §C)
+@frappe.whitelist(methods=["POST"])
+def customer_link(doctype: str, name: str):
+	"""A quotation accept link or an invoice payment link, made and signed by Hadir: bound to the customer, the document
+	and its amount, single use, and dead as soon as the document changes."""
+	import secrets
+
+	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+	if doctype == "Quotation":
+		path, body = f"/api/v1/hadir/erpnext/quotations/{frappe.utils.quote(name, safe='')}/accept_link", {"expires_in_days": 7}
+	elif doctype == "Sales Invoice":
+		path, body = f"/api/v1/hadir/erpnext/invoices/{frappe.utils.quote(name, safe='')}/payment_link", {}
+	else:
+		frappe.throw(_("Not available here."))
+	if not pairing.is_paired():
+		frappe.throw(_("This site is not connected to Hadir Chat yet."))
+	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16)})
+	errors = {"not_open": "This document is no longer open.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
+	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute."}
+	try:
+		answer = pairing.client().request("POST", path, body)
+	except HadirError as e:
+		frappe.throw(_(errors.get(e.code, "Hadir Chat did not make the link ({0}).")).format(e.code or e.status))
+	return {"url": answer.get("url"), "expires_at": answer.get("expires_at")}
