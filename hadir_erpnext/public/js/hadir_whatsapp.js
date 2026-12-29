@@ -8,7 +8,8 @@ const hadirSendThroughPairing = (frm, options) => {
 	const d = new frappe.ui.Dialog({
 		title: __("Send WhatsApp"),
 		fields: [
-			{ fieldname: "option", fieldtype: "Select", label: __("Send"), options: options, reqd: 1 },
+			{ fieldname: "option", fieldtype: "Select", label: __("Send"), options: options, reqd: 1,
+			  default: options.length ? (options[0].value !== undefined ? options[0].value : options[0]) : "" },
 			{
 				fieldname: "content",
 				fieldtype: "Small Text",

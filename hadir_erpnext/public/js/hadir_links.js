@@ -13,7 +13,7 @@ const hadirLink = (frm) => {
 		const d = new frappe.ui.Dialog({
 			title: isQuote ? __("Link for the customer to accept the quotation") : __("Link for the customer to pay"),
 			fields: [{ fieldname: "info", fieldtype: "HTML",
-				options: `<p><a href="${esc(r.url || "")}" target="_blank" rel="noopener">${esc(r.url || "")}</a></p><p class="text-muted">${__("Valid until {0}. Send it with the WhatsApp button.", [esc(r.expires_at || "")])}</p>` }],
+				options: `<p><a href="${esc(r.url || "")}" target="_blank" rel="noopener">${esc(r.url || "")}</a></p><p class="text-muted">${__("Valid until {0}. Send it with the WhatsApp button.", [esc(r.expires_at ? frappe.datetime.str_to_user(frappe.datetime.convert_to_user_tz(r.expires_at)) : "")])}</p>` }],
 			primary_action_label: __("Copy"),
 			primary_action: () => { frappe.utils.copy_to_clipboard(r.url || ""); d.hide(); },
 		});

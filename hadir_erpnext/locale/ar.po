@@ -241,13 +241,13 @@ msgid "Chat on these pages only"
 msgstr "المحادثة في هذه الصفحات فقط"
 
 msgid "Paths separated by commas, for example /shop, /contact. Empty: every page."
-msgstr "مسارات تفصل بينها فواصل، مثل /shop, /contact. فارغ: كل الصفحات."
+msgstr "مسارات تفصل بينها فواصل، مثل ‎/shop‎ و‎/contact‎. فارغ: كل الصفحات."
 
 msgid "Never show the chat on"
 msgstr "لا تُظهر المحادثة في"
 
 msgid "Paths separated by commas, for example /me."
-msgstr "مسارات تفصل بينها فواصل، مثل /me."
+msgstr "مسارات تفصل بينها فواصل، مثل ‎/me‎."
 
 msgid "Hide the chat on phones"
 msgstr "أخفِ المحادثة على الجوال"
@@ -359,3 +359,27 @@ msgstr "هذا المستند ليس لعميل هذه المحادثة."
 
 msgid "Waiting for a Hadir Chat administrator to confirm"
 msgstr "بانتظار تأكيد مدير حاضر"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "Conversation {0}"
+msgstr "محادثة {0}"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "Open"
+msgstr "مفتوحة"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "Waiting"
+msgstr "بانتظار الرد"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "Snoozed"
+msgstr "مؤجلة"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "Resolved"
+msgstr "محلولة"
+
+#: hadir_erpnext/public/js/hadir_conversations.js
+msgid "{0} unread"
+msgstr "{0} غير مقروءة"

@@ -11,7 +11,9 @@ const hadirConversations = (frm) => {
 			fields: [
 				{ fieldname: "thread", fieldtype: "Select", label: __("Conversation"),
 				  options: threads.map((t) => ({ value: String(t.conversation_id),
-				    label: `#${t.conversation_id} · ${(t.inbox && t.inbox.name) || ""} · ${t.status || ""}${t.unread ? " · " + t.unread : ""}` })) },
+				    label: [__("Conversation {0}", [t.conversation_id]), (t.inbox && t.inbox.name) || "",
+					    ({ open: __("Open"), pending: __("Waiting"), snoozed: __("Snoozed"), resolved: __("Resolved") })[t.status] || "",
+					    t.unread ? __("{0} unread", [t.unread]) : ""].filter(Boolean).join(" · ") })) },
 				{ fieldname: "messages", fieldtype: "HTML" },
 				{ fieldname: "reply", fieldtype: "Small Text", label: __("Reply") },
 				{ fieldname: "private", fieldtype: "Check", label: __("Private note") },

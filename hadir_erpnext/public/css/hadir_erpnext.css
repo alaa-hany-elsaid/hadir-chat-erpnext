@@ -1,0 +1,12 @@
+/* Hadir Chat settings: web paths, keys and the channel number are left-to-right
+   text, also in an Arabic (right-to-left) desk, so "/shop" never shows as "shop/". */
+body[data-route="Form/Hadir Settings"] [data-fieldname="widget_include"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="widget_exclude"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="api_key"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="signing_secret"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="inbox_id"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="base_url"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="pairing_code"] input {
+	direction: ltr;
+	text-align: left;
+}

@@ -72,4 +72,6 @@ for p in os.listdir('/proc'):
     if p.isdigit() and b'fake_engine.py' in c:
         os.kill(int(p), signal.SIGTERM)\"" || true
 docker exec -u 0 "$CONTAINER" sh -c 'rm -f /tmp/fake_engine.py /tmp/fake_engine.log' || true
-docker exec "$CONTAINER" bash -lc "cd /home/frappe/frappe-bench && bench --site $SITE set-config hadir_chat_engine_url '' >/dev/null" || true
+# Leave the site on the fake engine: an empty address means the production engine, and a site still
+# paired with the fake engine would then send its calls there (2026-12-29: screenshots after this test).
+echo "OUT: the site stays on $FAKE_URL; point it elsewhere only on purpose" 

@@ -20,6 +20,7 @@ doctype_js = {
 
 # Hadir Chat on the website pages, only when an administrator turned it on (it asks the server first).
 web_include_js = ["/assets/hadir_erpnext/js/hadir_widget.js"]
+app_include_css = ["/assets/hadir_erpnext/css/hadir_erpnext.css"]
 
 # The Sales Order payment field and the employee's opt-in. The two roles and the read-only
 # permissions are added at install with Frappe's add_permission (pairing.setup_roles), never as a
