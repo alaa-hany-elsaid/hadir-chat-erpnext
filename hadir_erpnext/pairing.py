@@ -233,6 +233,17 @@ def _features():
 	        "shipment": bool(frappe.db.exists("DocType", "Shipment"))}
 
 
+def _site_identity():
+	"""Which site this is (Session 2, 2026-12-30): its name, and a uuid made once and kept in Hadir Settings. Frappe has
+	no uuid of its own; a restored copy keeps both, a new site gets new ones. Hadir refuses a heartbeat from another site
+	than the paired one (409 system_changed)."""
+	uuid = frappe.db.get_single_value("Hadir Settings", "site_uuid")
+	if not uuid:
+		uuid = frappe.generate_hash(length=32)
+		frappe.db.set_single_value("Hadir Settings", "site_uuid", uuid)
+	return {"site": frappe.local.site, "site_uuid": uuid}
+
+
 def _time_zone():
 	"""The site's time zone (System Settings), so Hadir reads every `modified` and date in it."""
 	from frappe.utils import get_system_timezone
@@ -387,6 +398,7 @@ def do_pair(code):
 		"companies": _companies(),
 		"company": _default_company(),
 		"time_zone": _time_zone(),
+		**_site_identity(),
 		"credentials": {
 			"ai": {"user": ai, "api_key": ai_key, "api_secret": ai_secret},
 			"automation": {"user": bot, "api_key": bot_key, "api_secret": bot_secret},
@@ -459,6 +471,11 @@ def do_unpair():
 			client().request("DELETE", "/api/v1/hadir/erpnext/pair")
 	except HadirError as e:
 		frappe.log_error(title="Hadir Chat unpair", message=_safe(e))
+	_forget_pairing()
+
+
+def _forget_pairing():
+	"""This site forgets its pairing, whatever Hadir answered."""
 	# Whatever Hadir answered: every secret this app made is cleared, employees' included
 	# (the app made those only after the employee opted in, and never over a key it did not make).
 	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
@@ -722,6 +739,7 @@ def heartbeat():
 				"time_zone": _time_zone(),
 				"companies": _companies(),
 				"company": _default_company(),
+				**_site_identity(),
 				"features": _features(),
 				"capabilities": list(CAPABILITIES),
 			},
@@ -738,6 +756,13 @@ def heartbeat():
 		if answer.get("revoke_employee_keys"):
 			revoke_employee_keys()
 	except HadirError as e:
+		if e.code == "system_changed":
+			# Hadir is paired with another site (this one was copied or restored): this one forgets the pairing, so
+			# Hadir Settings asks an administrator to connect it again with a new code.
+			frappe.log_error(title="Hadir Chat heartbeat", message="Paired with another site; connect this one again.")
+			_forget_pairing()
+			frappe.db.commit()
+			return
 		# Logged, not raised: the next run tries again.
 		frappe.log_error(title="Hadir Chat heartbeat", message=_safe(e))
 

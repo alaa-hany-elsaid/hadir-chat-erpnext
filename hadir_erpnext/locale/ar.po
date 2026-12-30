@@ -448,3 +448,9 @@ msgstr "مرجع حاضر شات"
 
 msgid "Hadir Chat's own id for a bank transfer (HADIR-BANK-…): one payment per transfer."
 msgstr "معرّف حاضر شات للتحويل البنكي (⁦HADIR-BANK-…⁩): دفعة واحدة لكل تحويل."
+
+msgid "This site is not the one connected to Hadir Chat. Connect it again with a new code from Hadir Chat."
+msgstr "هذا الموقع ليس المربوط بحاضر شات. اربطه من جديد برمز جديد من حاضر شات."
+
+msgid "Site id"
+msgstr "معرّف الموقع"

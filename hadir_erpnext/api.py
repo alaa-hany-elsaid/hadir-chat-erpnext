@@ -258,6 +258,7 @@ def _record_partner(doctype, name):
 
 
 SEND_ERRORS = {
+	"system_changed": "This site is not the one connected to Hadir Chat. Connect it again with a new code from Hadir Chat.",
 	"window_closed": "The customer has not written in the last 24 hours: choose a WhatsApp template.",
 	"template_needs_document_header": "This template cannot carry the PDF. Choose a template with a document, or send without the PDF.",
 	"opted_out": "This customer asked not to receive messages.",

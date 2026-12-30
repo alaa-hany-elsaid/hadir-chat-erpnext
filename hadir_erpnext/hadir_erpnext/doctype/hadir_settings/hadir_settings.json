@@ -30,7 +30,8 @@
   "pairing_secret",
   "events_url",
   "engine_settings",
-  "members_synced_at"
+  "members_synced_at",
+  "site_uuid"
  ],
  "fields": [
   {
@@ -203,6 +204,14 @@
    "label": "Employee links read at",
    "read_only": 1,
    "hidden": 1
+  },
+  {
+   "fieldname": "site_uuid",
+   "fieldtype": "Data",
+   "label": "Site id",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   }
  ],
  "issingle": 1,
