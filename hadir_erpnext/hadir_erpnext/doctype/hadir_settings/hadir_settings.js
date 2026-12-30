@@ -18,7 +18,14 @@ const hadirConnectionStatus = (frm) => {
 			)
 		);
 	} else {
-		field.$wrapper.html(`<div class="text-muted mb-2">${__("Not connected: paste the code from Hadir Chat.")}</div>`);
+		const lost = {
+			unknown_pairing: __("No longer connected to Hadir Chat — connect again."),
+			system_changed: __("This site is not the one connected to Hadir Chat. Connect it again with a new code from Hadir Chat."),
+		}[frm.doc.lost_reason];
+		field.$wrapper.html(
+			(lost ? `<div class="text-warning fw-bold mb-1">${frappe.utils.escape_html(lost)}</div>` : "") +
+				`<div class="text-muted mb-2">${__("Not connected: paste the code from Hadir Chat.")}</div>`
+		);
 	}
 };
 

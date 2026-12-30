@@ -31,7 +31,8 @@
   "events_url",
   "engine_settings",
   "members_synced_at",
-  "site_uuid"
+  "site_uuid",
+  "lost_reason"
  ],
  "fields": [
   {
@@ -212,10 +213,18 @@
    "read_only": 1,
    "hidden": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "lost_reason",
+   "fieldtype": "Data",
+   "label": "Why the connection ended",
+   "read_only": 1,
+   "hidden": 1,
+   "no_copy": 1
   }
  ],
  "issingle": 1,
- "modified": "2026-12-27 00:00:00.000000",
+ "modified": "2026-12-30 22:00:00.000000",
  "module": "Hadir ERPNext",
  "name": "Hadir Settings",
  "owner": "Administrator",

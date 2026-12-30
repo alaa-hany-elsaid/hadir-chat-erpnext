@@ -454,3 +454,7 @@ msgstr "هذا الموقع ليس المربوط بحاضر شات. اربطه 
 
 msgid "Site id"
 msgstr "معرّف الموقع"
+
+#: hadir_erpnext/hadir_erpnext/doctype/hadir_settings/hadir_settings.js
+msgid "No longer connected to Hadir Chat — connect again."
+msgstr "لم يعد متصلاً بحاضر — اربط من جديد"

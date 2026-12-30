@@ -426,6 +426,7 @@ def do_pair(code):
 		1,
 		None,
 	)
+	s.lost_reason = None
 	s.pairing_secret = answer.get("secret")
 	s.flags.ignore_permissions = True
 	s.save()
@@ -756,11 +757,14 @@ def heartbeat():
 		if answer.get("revoke_employee_keys"):
 			revoke_employee_keys()
 	except HadirError as e:
-		if e.code == "system_changed":
-			# Hadir is paired with another site (this one was copied or restored): this one forgets the pairing, so
-			# Hadir Settings asks an administrator to connect it again with a new code.
-			frappe.log_error(title="Hadir Chat heartbeat", message="Paired with another site; connect this one again.")
+		if e.code == "system_changed" or (e.status == 404 and e.code == "unknown_pairing"):
+			# system_changed: Hadir is paired with another site (this one was copied or restored).
+			# unknown_pairing (404, Session 2 2026-12-30): Hadir no longer knows this pairing (connected again to
+			# another site, or removed in Hadir). Either way this one forgets the pairing, and Hadir Settings says so
+			# until an administrator connects it again. Any other 404 is only logged: a passing error never disconnects.
+			frappe.log_error(title="Hadir Chat heartbeat", message=f"Hadir Chat no longer knows this site ({e.code}); connect it again.")
 			_forget_pairing()
+			frappe.db.set_single_value("Hadir Settings", "lost_reason", e.code)
 			frappe.db.commit()
 			return
 		# Logged, not raised: the next run tries again.
