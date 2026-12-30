@@ -43,17 +43,44 @@ AUTOMATION_PERMS = {
 	"Price List": ("read",),
 	"POS Invoice": ("read",),
 	"Coupon Code": ("read",),
+	# Reads, always (module freeze 2026-12-30: tracking_read, accounting_read, Session 4's reads).
+	"Shipment": ("read",),
+	"Shipment Parcel": ("read",),
+	"Payment Ledger Entry": ("read",),
+	"GL Entry": ("read",),
+	"Journal Entry": ("read",),
+	"Opportunity": ("read",),
+	"Payment Terms Template": ("read",),
+	"Customer Group": ("read",),
+	"Territory": ("read",),
+	"Sales Person": ("read",),
+	"Bank Account": ("read",),
+	"Fiscal Year": ("read",),
+	"Currency Exchange": ("read",),
+	"Loyalty Point Entry": ("read",),
+	"Dunning": ("read",),
+	"Currency": ("read",),
 }
 # Contract v4 §E9: granted only while the feature that needs them is on (Hadir's heartbeat `rights` / settings_changed).
 AUTOMATION_FEATURE_PERMS = {
-	"accept_links": {"Sales Order": ("create", "submit")},
-	"invoice_on_order_confirm": {"Sales Invoice": ("create", "submit")},
-	"payment_links": {"Payment Entry": ("create", "submit")},
+	"accept_links": {"Sales Order": ("create", "write", "submit")},
+	"invoice_on_order_confirm": {"Sales Invoice": ("create", "write", "submit")},
+	"payment_links": {"Payment Entry": ("create", "write", "submit")},
 	"coupons": {"Coupon Code": ("create",)},
+	# Module freeze (2026-12-30): one entry per right the heartbeat lists; never delete.
+	"order_mark_paid": {"Payment Entry": ("create", "write", "submit"), "Sales Invoice": ("create", "write", "submit")},
+	"cod_answer": {"Sales Order": ("write", "submit", "cancel")},
+	"payment_record": {"Payment Entry": ("create", "write", "submit")},
+	"bank_payments": {"Payment Entry": ("create", "write", "submit")},
+	"payment_cancel_own": {"Payment Entry": ("cancel",)},   # only Hadir's own: permissions.payment_entry
+	"coupon_create": {"Pricing Rule": ("create",), "Coupon Code": ("create",)},
+	"order_address_edit": {"Address": ("create", "write")},
+	"pos_read": {"POS Closing Entry": ("read",), "POS Profile": ("read",)},
+	"reminder_note": {"Comment": ("create",)},
 	# v4.1 §2: while erp_write is on for anyone, the staff write tools run on this user.
 	"erp_write": {
-		"Payment Entry": ("create", "submit"),
-		"Delivery Note": ("create", "submit"),
+		"Payment Entry": ("create", "write", "submit"),
+		"Delivery Note": ("create", "write", "submit"),
 		"Stock Reservation Entry": ("read", "create", "submit"),
 		"Sales Order": ("write",),
 		"Customer": ("create",),
@@ -72,6 +99,10 @@ AI_DOCTYPES = [
 	"Contact",
 	"Currency",
 	"Company",
+	# Session 4 (module freeze 2026-12-30): the customer's own payments and terms.
+	"Payment Entry",
+	"Payment Ledger Entry",
+	"Payment Terms Template",
 ]
 RETRY_KEY = "hadir_contact_retry"
 ROTATE_DAYS = 90
@@ -190,6 +221,16 @@ def _app_version():
 	from hadir_erpnext import __version__
 
 	return __version__
+
+
+# What this app can do (Session 4, module freeze 2026-12-30): the engine never asks an older app for it.
+CAPABILITIES = ("payment_hints_v2", "due_hints", "bank_payments", "record_payment_v2")
+
+
+def _features():
+	"""What this site can do that the engine needs to know (M2): Point of Sale in use, the Shipment doctype present."""
+	return {"pos": bool(frappe.db.exists("DocType", "POS Profile") and frappe.db.count("POS Profile")),
+	        "shipment": bool(frappe.db.exists("DocType", "Shipment"))}
 
 
 def _time_zone():
@@ -681,6 +722,8 @@ def heartbeat():
 				"time_zone": _time_zone(),
 				"companies": _companies(),
 				"company": _default_company(),
+				"features": _features(),
+				"capabilities": list(CAPABILITIES),
 			},
 		)
 		store_engine_settings(answer.get("settings"))

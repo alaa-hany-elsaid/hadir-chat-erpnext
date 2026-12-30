@@ -34,5 +34,18 @@
   "no_copy": 1,
   "depends_on": "eval:doc.hadir_pending_admin",
   "name": "User-hadir_pending_admin"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Payment Entry",
+  "fieldname": "hadir_external_ref",
+  "label": "Hadir Chat reference",
+  "fieldtype": "Data",
+  "read_only": 1,
+  "no_copy": 1,
+  "search_index": 1,
+  "insert_after": "reference_date",
+  "description": "Hadir Chat's own id for a bank transfer (HADIR-BANK-…): one payment per transfer.",
+  "name": "Payment Entry-hadir_external_ref"
  }
 ]

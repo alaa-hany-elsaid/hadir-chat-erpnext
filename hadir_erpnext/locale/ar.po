@@ -436,3 +436,15 @@ msgstr "لا يعرف حاضر شات مستخدمك بعد: اطلب من ال�
 #: hadir_erpnext/api.py
 msgid "Hadir Chat cannot find this customer or document yet; try again in a minute."
 msgstr "لا يجد حاضر شات هذا العميل أو المستند بعد؛ حاول بعد دقيقة."
+
+msgid "Delivery address changed by Hadir Chat."
+msgstr "غيّر حاضر شات عنوان التوصيل."
+
+msgid "Only Hadir Chat may ask for this."
+msgstr "هذا الطلب لحاضر شات فقط."
+
+msgid "Hadir Chat reference"
+msgstr "مرجع حاضر شات"
+
+msgid "Hadir Chat's own id for a bank transfer (HADIR-BANK-…): one payment per transfer."
+msgstr "معرّف حاضر شات للتحويل البنكي (⁦HADIR-BANK-…⁩): دفعة واحدة لكل تحويل."

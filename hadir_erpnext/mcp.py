@@ -235,6 +235,10 @@ def _from_minor(amount_minor, currency):
 	return flt(amount_minor) / 10 ** (3 if currency in MINOR3 else 2)
 
 
+def _minor(amount, currency):
+	return round(flt(amount) * 10 ** (3 if currency in MINOR3 else 2))
+
+
 def _note(doctype, name, a):
 	"""The engine's audit note («تمّت من حاضر بواسطة <الاسم>», contract v4.1 §2), as a comment on the record."""
 	if a.get("note"):
@@ -288,27 +292,65 @@ def confirm_delivery(a):
 
 
 def record_payment(a):
-	"""Record a customer's payment on an invoice (Payment Entry, submitted), in the invoice's own currency."""
+	"""Record a customer's payment on an invoice (Payment Entry, submitted), in the invoice's own currency. v2 (module
+	freeze 2026-12-30): optional payment_date / external_ref / allow_partial / mode_of_payment; a payment already made
+	for the same external_ref is returned (duplicate: true) and nothing new is booked; the invoice is locked meanwhile."""
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 
 	inv = frappe.get_doc("Sales Invoice", a["invoice"])
 	inv.check_permission("read")
+	if inv.docstatus != 1 or inv.is_return:
+		raise ToolRefused("not_found", "No submitted customer invoice with that name.")
 	if a.get("currency") and a["currency"] != inv.currency:
 		raise ToolRefused("currency_mismatch", "The payment must be in the invoice's currency.")
+	frappe.db.sql("select name from `tabSales Invoice` where name = %s for update", inv.name)
+	ref = (a.get("external_ref") or "")[:140]
+	if ref:
+		found = frappe.db.get_value("Payment Entry", {"hadir_external_ref": ref, "docstatus": 1}, "name")
+		if found:
+			return _payment_answer(frappe.get_doc("Payment Entry", found), inv, True)
 	amount = _from_minor(a["amount_minor"], inv.currency)
-	if amount <= 0 or amount > flt(inv.outstanding_amount) + 0.005:
+	open_amount = flt(inv.outstanding_amount)
+	if amount <= 0 or amount > open_amount + 0.005:
 		raise ToolRefused("invalid_amount", "The amount must be above zero and at most the outstanding amount.")
-	pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount)
-	pe.mode_of_payment = a["mode_of_payment"]
+	if a.get("allow_partial") is False and abs(amount - open_amount) > 0.005:
+		raise ToolRefused("invalid_amount", "This payment must close the invoice.")
+	bank = None
+	if not a.get("mode_of_payment"):
+		bank = frappe.db.get_value("Account", {"company": inv.company, "account_type": "Bank", "is_group": 0}, "name") \
+			if not frappe.get_cached_value("Company", inv.company, "default_bank_account") else \
+			frappe.get_cached_value("Company", inv.company, "default_bank_account")
+		if not bank:
+			raise ToolRefused("no_account", "The invoice's company has no bank account.")
+	pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount, bank_account=bank)
+	if a.get("mode_of_payment"):
+		pe.mode_of_payment = a["mode_of_payment"]
 	pe.paid_amount = pe.received_amount = amount
-	for ref in pe.references:
-		ref.allocated_amount = amount
-	pe.reference_no = a.get("reference_no") or pe.reference_no
-	pe.reference_date = a.get("reference_date") or frappe.utils.nowdate()
-	pe.insert()
-	pe.submit()
+	for row in pe.references:
+		row.allocated_amount = amount
+	date = a.get("payment_date") or frappe.utils.nowdate()
+	pe.posting_date = date
+	pe.reference_no = a.get("reference_no") or ref or pe.reference_no or inv.name
+	pe.reference_date = a.get("reference_date") or date
+	if ref:
+		pe.hadir_external_ref = ref
+	try:
+		pe.insert()
+		pe.submit()
+	except Exception as e:  # noqa: BLE001 -- a closed period refuses with its own class; nothing stays behind
+		frappe.db.rollback()
+		if "ClosedAccountingPeriod" in type(e).__name__ or "closed" in str(e).lower():
+			raise ToolRefused("period_closed", "That date is in a closed accounting period.") from None
+		raise
 	_note("Payment Entry", pe.name, a)
-	return {"payment_entry": pe.name, "invoice": inv.name, "amount": _m(amount, inv.currency)}
+	return _payment_answer(pe, inv, False)
+
+
+def _payment_answer(pe, inv, duplicate):
+	inv.reload()
+	return {"payment_id": pe.name, "payment_name": pe.name, "invoice": inv.name, "amount_minor": _minor(pe.paid_amount, inv.currency),
+	        "currency": inv.currency, "outstanding_minor": _minor(inv.outstanding_amount, inv.currency), "payment_state": inv.status,
+	        "duplicate": duplicate, "payment_entry": pe.name, "amount": _m(pe.paid_amount, inv.currency)}
 
 
 def create_customer(a):
@@ -419,8 +461,9 @@ TOOLS = {
 		"write",
 		"Staff (confirmed in Hadir): record a customer payment on an invoice",
 		_s(
-			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S, "idempotency_key": S, "note": S},
-			["invoice", "amount_minor", "currency", "mode_of_payment", "idempotency_key"],
+			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S,
+			 "payment_date": S, "external_ref": S, "allow_partial": {"type": "boolean"}, "idempotency_key": S, "note": S},
+			["invoice", "amount_minor", "currency", "idempotency_key"],
 		),
 	),
 	"erpnext.create_customer": (

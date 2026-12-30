@@ -374,3 +374,33 @@ def check_send(doctype, name):
 	frappe.has_permission(doctype, "read", doc=name, throw=True)
 	roles = frappe.get_roles(frappe.session.user)
 	return {"record_checked": True, "sender_role": "Hadir Send WhatsApp" in roles or "System Manager" in roles}
+
+
+@frappe.whitelist(methods=["POST"])
+def update_order_address(sales_order: str, address: str) -> dict:
+	"""M1 (module freeze 2026-12-30), Hadir's automation user only, while order_address_edit is on: a submitted Sales
+	Order's shipping address can't be changed over REST, so the engine asks here. Only before anything is delivered,
+	and only to an Address linked to the order's own customer."""
+	from frappe.contacts.doctype.address.address import get_address_display
+
+	if frappe.session.user != pairing.BOT_USER or "order_address_edit" not in (pairing.engine_setting("rights", []) or []):
+		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
+	so = frappe.get_doc("Sales Order", sales_order)
+	so.check_permission("read")
+	if so.docstatus == 2:
+		return {"error": "cancelled"}
+	if so.docstatus != 1:
+		return {"error": "not_submitted"}
+	delivered = frappe.db.sql(
+		"""select 1 from `tabDelivery Note Item` dni join `tabDelivery Note` dn on dn.name = dni.parent
+		   where dni.against_sales_order = %s and dn.docstatus = 1 limit 1""", so.name)
+	if delivered:
+		return {"error": "delivered"}
+	linked = frappe.db.exists("Dynamic Link", {"parenttype": "Address", "parent": address, "link_doctype": "Customer",
+	                                          "link_name": so.customer})
+	if not linked:
+		return {"error": "not_customer_address"}
+	so.db_set("shipping_address_name", address, update_modified=True)
+	so.db_set("shipping_address", get_address_display(address), update_modified=False)
+	so.add_comment("Comment", _("Delivery address changed by Hadir Chat."))
+	return {"ok": True, "address_name": address}
