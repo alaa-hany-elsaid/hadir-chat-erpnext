@@ -36,13 +36,14 @@ def _lock(doctype, name):
 	frappe.db.sql(f"select name from `tab{doctype}` where name = %s for update", name)
 
 
-def _existing(external_ref):
-	"""A locking read: under MariaDB's REPEATABLE READ a plain read could miss an entry committed while we waited."""
-	row = frappe.db.sql(
-		"""select name from `tabPayment Entry` where hadir_external_ref = %s and docstatus = 1 limit 1 for update""",
+def _entries(external_ref):
+	"""Every entry of a reference, live first (submitted, then draft, then cancelled). A locking read: under MariaDB's
+	REPEATABLE READ a plain read could miss an entry committed while we waited."""
+	return frappe.db.sql(
+		"""select name, docstatus from `tabPayment Entry` where hadir_external_ref = %s
+		   order by field(docstatus, 1, 0, 2), creation desc for update""",
 		external_ref,
 	)
-	return row[0][0] if row else None
 
 
 def _bank_account(company, currency):
@@ -76,14 +77,14 @@ def answer(pe, inv, duplicate):
 
 
 def record_payment(invoice, amount_minor, currency=None, payment_date=None, external_ref=None, allow_partial=True,
-                   mode_of_payment=None, reference_no=None, reference_date=None):
+                   mode_of_payment=None, reference_no=None, reference_date=None, payment_account=None):
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 
 	if not invoice or not frappe.db.exists("Sales Invoice", invoice):
 		raise Refused("not_found", "No submitted customer invoice with that name.")
 	# The lock first, then every read: a call that waited for another sees that one's payment.
 	_lock("Sales Invoice", invoice)
-	inv = frappe.get_doc("Sales Invoice", invoice)
+	inv = frappe.get_doc("Sales Invoice", invoice, for_update=True)  # the latest row, not the transaction's snapshot
 	inv.check_permission("read")
 	if inv.docstatus != 1 or inv.is_return:
 		raise Refused("not_found", "No submitted customer invoice with that name.")
@@ -94,9 +95,16 @@ def record_payment(invoice, amount_minor, currency=None, payment_date=None, exte
 		raise Refused("currency_mismatch", "The customer's account is in another currency than the invoice.")
 	ref = (external_ref or "")[:140]
 	if ref:
-		found = _existing(ref)
-		if found:
-			return answer(frappe.get_doc("Payment Entry", found), inv, True)
+		rows = _entries(ref)
+		if rows and rows[0][1] == 1:
+			return answer(frappe.get_doc("Payment Entry", rows[0][0]), inv, True)
+		if rows and rows[0][1] == 2:
+			# The merchant cancelled our entry on purpose: never booked again under the same reference (an undo on
+			# Hadir's side makes the next try a new reference).
+			raise Refused("cancelled_before", "The payment with this reference was cancelled in ERPNext.")
+		for name, docstatus in rows:
+			if docstatus == 0:  # a draft a failed submit left: removed, then booked once below
+				frappe.delete_doc("Payment Entry", name, ignore_permissions=True)
 	amount = _from_minor(amount_minor, inv.currency)
 	open_amount = flt(inv.outstanding_amount)
 	half = 10 ** -_digits(inv.currency) / 2
@@ -108,13 +116,21 @@ def record_payment(invoice, amount_minor, currency=None, payment_date=None, exte
 	if _frozen(inv.company, date):
 		raise Refused("period_closed", "That date is in a frozen accounting period.")
 	bank = None
-	if not mode_of_payment:
+	if payment_account:
+		# The merchant's own choice (Hadir's settings): this company's, in the invoice's currency, a ledger account.
+		acc = frappe.db.get_value("Account", payment_account, ["company", "account_currency", "is_group", "disabled"], as_dict=True)
+		if not acc or acc.company != inv.company or acc.account_currency != inv.currency or acc.is_group or acc.disabled:
+			raise Refused("no_account", f"That payment account is not one of this company's in {inv.currency}.")
+		bank = payment_account
+	elif not mode_of_payment:
 		bank = _bank_account(inv.company, inv.currency)
 		if not bank:
 			raise Refused("no_account", f"The company has no bank account in {inv.currency}.")
 	pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount, bank_account=bank)
 	if mode_of_payment:
 		pe.mode_of_payment = mode_of_payment
+		if bank:
+			pe.paid_to = bank  # the chosen account wins over the mode's default
 	if frappe.db.get_value("Account", pe.paid_to, "account_currency") != inv.currency:
 		raise Refused("no_account", f"The payment account is not in {inv.currency}.")
 	pe.paid_amount = pe.received_amount = amount
@@ -141,14 +157,10 @@ def cancel_payment(external_ref):
 	ref = (external_ref or "")[:140]
 	if not ref.startswith(HADIR_PREFIX):
 		raise Refused("memo_not_hadir", "The reference must start with HADIR-.")
-	row = frappe.db.sql(
-		"""select name, docstatus from `tabPayment Entry` where hadir_external_ref = %s order by docstatus desc,
-		   creation desc limit 1 for update""",
-		ref,
-	)
-	if not row:
+	rows = _entries(ref)  # live first: a cancelled entry never hides a live one of the same reference
+	if not rows:
 		raise Refused("not_found", "No payment with that reference.")
-	name, docstatus = row[0]
+	name, docstatus = rows[0]
 	if docstatus == 2:
 		return {"payment_id": name, "cancelled": True, "already": True}
 	if docstatus == 0:

@@ -432,10 +432,12 @@ def _money_call(fn, **kwargs):
 
 @frappe.whitelist(methods=["POST"])
 def register_payment(invoice: str, amount_minor: int, currency: str | None = None, payment_date: str | None = None,
-                     external_ref: str | None = None, allow_partial: int | bool = 1, reference_no: str | None = None) -> dict:
+                     external_ref: str | None = None, allow_partial: int | bool = 1, reference_no: str | None = None,
+                     mode_of_payment: str | None = None, payment_account: str | None = None) -> dict:
 	"""E11 (bank payments) and E1: one Payment Entry on one submitted Sales Invoice, as the ERPNext twin of the Odoo
 	module's account.move.hadir_register_payment. external_ref must start HADIR-; the same one answers the same entry
-	(duplicate: true). Refusals: not_found, currency_mismatch, invalid_amount, period_closed, no_account, memo_not_hadir."""
+	(duplicate: true). Refusals: not_found, currency_mismatch, invalid_amount, period_closed, no_account, memo_not_hadir,
+	cancelled_before (the merchant cancelled the entry with this reference)."""
 	from . import money
 
 	_bot_with("order_mark_paid", "payment_record", "bank_payments")
@@ -443,7 +445,8 @@ def register_payment(invoice: str, amount_minor: int, currency: str | None = Non
 		return {"error": "memo_not_hadir", "message": "The reference must start with HADIR-."}
 	partial = allow_partial not in (0, "0", False, "false", "False")
 	return _money_call(money.record_payment, invoice=invoice, amount_minor=int(amount_minor), currency=currency,
-	                   payment_date=payment_date, external_ref=external_ref, allow_partial=partial, reference_no=reference_no)
+	                   payment_date=payment_date, external_ref=external_ref, allow_partial=partial, reference_no=reference_no,
+	                   mode_of_payment=mode_of_payment, payment_account=payment_account)
 
 
 @frappe.whitelist(methods=["POST"])
