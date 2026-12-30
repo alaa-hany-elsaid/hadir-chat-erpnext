@@ -404,3 +404,53 @@ def update_order_address(sales_order: str, address: str) -> dict:
 	so.db_set("shipping_address", get_address_display(address), update_modified=False)
 	so.add_comment("Comment", _("Delivery address changed by Hadir Chat."))
 	return {"ok": True, "address_name": address}
+
+
+def _bot_with(*rights):
+	listed = set(pairing.engine_setting("rights", []) or [])
+	if frappe.session.user != pairing.BOT_USER or not listed.intersection(rights):
+		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
+
+
+def _money_call(fn, **kwargs):
+	"""One transaction: a refusal answers its code and rolls back everything, so nothing is written."""
+	from . import money
+
+	# A call that waited for another one's lock can get MariaDB 1020 «Record has changed since last read» (snapshot
+	# isolation): rolled back and run once more, it then finds that one's entry and answers duplicate.
+	for attempt in range(3):
+		try:
+			return fn(**kwargs)
+		except money.Refused as e:
+			frappe.db.rollback()
+			return {"error": e.code, "message": e.message}
+		except (frappe.QueryDeadlockError, frappe.QueryTimeoutError):
+			frappe.db.rollback()
+			if attempt == 2:
+				return {"error": "unavailable", "message": "Busy, try again."}
+
+
+@frappe.whitelist(methods=["POST"])
+def register_payment(invoice: str, amount_minor: int, currency: str | None = None, payment_date: str | None = None,
+                     external_ref: str | None = None, allow_partial: int | bool = 1, reference_no: str | None = None) -> dict:
+	"""E11 (bank payments) and E1: one Payment Entry on one submitted Sales Invoice, as the ERPNext twin of the Odoo
+	module's account.move.hadir_register_payment. external_ref must start HADIR-; the same one answers the same entry
+	(duplicate: true). Refusals: not_found, currency_mismatch, invalid_amount, period_closed, no_account, memo_not_hadir."""
+	from . import money
+
+	_bot_with("order_mark_paid", "payment_record", "bank_payments")
+	if not (external_ref or "").startswith(money.HADIR_PREFIX):
+		return {"error": "memo_not_hadir", "message": "The reference must start with HADIR-."}
+	partial = allow_partial not in (0, "0", False, "false", "False")
+	return _money_call(money.record_payment, invoice=invoice, amount_minor=int(amount_minor), currency=currency,
+	                   payment_date=payment_date, external_ref=external_ref, allow_partial=partial, reference_no=reference_no)
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_payment(external_ref: str) -> dict:
+	"""Undo of Hadir's own payment only (the HADIR- reference it was made with); already cancelled answers fine. The
+	bot has no cancel right on Payment Entry: this is the only way it cancels one."""
+	from . import money
+
+	_bot_with("payment_cancel_own")
+	return _money_call(money.cancel_payment, external_ref=external_ref)

@@ -72,7 +72,7 @@ AUTOMATION_FEATURE_PERMS = {
 	"cod_answer": {"Sales Order": ("write", "submit", "cancel")},
 	"payment_record": {"Payment Entry": ("create", "write", "submit")},
 	"bank_payments": {"Payment Entry": ("create", "write", "submit")},
-	"payment_cancel_own": {"Payment Entry": ("cancel",)},   # only Hadir's own: permissions.payment_entry
+	# payment_cancel_own: no cancel right on Payment Entry at all; api.cancel_payment cancels Hadir's own entry only.
 	"coupon_create": {"Pricing Rule": ("create",), "Coupon Code": ("create",)},
 	"order_address_edit": {"Address": ("create", "write")},
 	"pos_read": {"POS Closing Entry": ("read",), "POS Profile": ("read",)},

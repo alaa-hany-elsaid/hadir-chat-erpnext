@@ -292,65 +292,21 @@ def confirm_delivery(a):
 
 
 def record_payment(a):
-	"""Record a customer's payment on an invoice (Payment Entry, submitted), in the invoice's own currency. v2 (module
-	freeze 2026-12-30): optional payment_date / external_ref / allow_partial / mode_of_payment; a payment already made
-	for the same external_ref is returned (duplicate: true) and nothing new is booked; the invoice is locked meanwhile."""
-	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+	"""Staff (confirmed in Hadir): a customer's payment on an invoice, through the same locked code as the automation
+	user's api.register_payment (hadir_erpnext.money)."""
+	from . import money
 
-	inv = frappe.get_doc("Sales Invoice", a["invoice"])
-	inv.check_permission("read")
-	if inv.docstatus != 1 or inv.is_return:
-		raise ToolRefused("not_found", "No submitted customer invoice with that name.")
-	if a.get("currency") and a["currency"] != inv.currency:
-		raise ToolRefused("currency_mismatch", "The payment must be in the invoice's currency.")
-	frappe.db.sql("select name from `tabSales Invoice` where name = %s for update", inv.name)
-	ref = (a.get("external_ref") or "")[:140]
-	if ref:
-		found = frappe.db.get_value("Payment Entry", {"hadir_external_ref": ref, "docstatus": 1}, "name")
-		if found:
-			return _payment_answer(frappe.get_doc("Payment Entry", found), inv, True)
-	amount = _from_minor(a["amount_minor"], inv.currency)
-	open_amount = flt(inv.outstanding_amount)
-	if amount <= 0 or amount > open_amount + 0.005:
-		raise ToolRefused("invalid_amount", "The amount must be above zero and at most the outstanding amount.")
-	if a.get("allow_partial") is False and abs(amount - open_amount) > 0.005:
-		raise ToolRefused("invalid_amount", "This payment must close the invoice.")
-	bank = None
-	if not a.get("mode_of_payment"):
-		bank = frappe.db.get_value("Account", {"company": inv.company, "account_type": "Bank", "is_group": 0}, "name") \
-			if not frappe.get_cached_value("Company", inv.company, "default_bank_account") else \
-			frappe.get_cached_value("Company", inv.company, "default_bank_account")
-		if not bank:
-			raise ToolRefused("no_account", "The invoice's company has no bank account.")
-	pe = get_payment_entry("Sales Invoice", inv.name, party_amount=amount, bank_account=bank)
-	if a.get("mode_of_payment"):
-		pe.mode_of_payment = a["mode_of_payment"]
-	pe.paid_amount = pe.received_amount = amount
-	for row in pe.references:
-		row.allocated_amount = amount
-	date = a.get("payment_date") or frappe.utils.nowdate()
-	pe.posting_date = date
-	pe.reference_no = a.get("reference_no") or ref or pe.reference_no or inv.name
-	pe.reference_date = a.get("reference_date") or date
-	if ref:
-		pe.hadir_external_ref = ref
 	try:
-		pe.insert()
-		pe.submit()
-	except Exception as e:  # noqa: BLE001 -- a closed period refuses with its own class; nothing stays behind
+		out = money.record_payment(a["invoice"], a["amount_minor"], currency=a.get("currency"), payment_date=a.get("payment_date"),
+		                           external_ref=a.get("external_ref"), allow_partial=a.get("allow_partial") is not False,
+		                           mode_of_payment=a.get("mode_of_payment"), reference_no=a.get("reference_no"),
+		                           reference_date=a.get("reference_date"))
+	except money.Refused as e:
 		frappe.db.rollback()
-		if "ClosedAccountingPeriod" in type(e).__name__ or "closed" in str(e).lower():
-			raise ToolRefused("period_closed", "That date is in a closed accounting period.") from None
-		raise
-	_note("Payment Entry", pe.name, a)
-	return _payment_answer(pe, inv, False)
-
-
-def _payment_answer(pe, inv, duplicate):
-	inv.reload()
-	return {"payment_id": pe.name, "payment_name": pe.name, "invoice": inv.name, "amount_minor": _minor(pe.paid_amount, inv.currency),
-	        "currency": inv.currency, "outstanding_minor": _minor(inv.outstanding_amount, inv.currency), "payment_state": inv.status,
-	        "duplicate": duplicate, "payment_entry": pe.name, "amount": _m(pe.paid_amount, inv.currency)}
+		raise ToolRefused(e.code, e.message) from None
+	if not out["duplicate"]:
+		_note("Payment Entry", out["payment_id"], a)
+	return {**out, "payment_entry": out["payment_id"], "amount": _m(_from_minor(out["amount_minor"], out["currency"]), out["currency"])}
 
 
 def create_customer(a):
