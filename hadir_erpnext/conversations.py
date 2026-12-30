@@ -34,6 +34,8 @@ def _call(method, path, body=None):
 			frappe.throw(_("The customer has not written in the last 24 hours: send a WhatsApp template instead."))
 		if e.status == 429:
 			frappe.throw(_("Too many requests to Hadir Chat. Wait a minute and try again."))
+		if e.code == "unknown_user":
+			frappe.throw(_("Hadir Chat does not know your user yet: ask an administrator to press «Send my team again»."))
 		if e.code == "blocked":
 			frappe.throw(_("Stopped: ask a Hadir Chat administrator."))
 		if e.status == 403:

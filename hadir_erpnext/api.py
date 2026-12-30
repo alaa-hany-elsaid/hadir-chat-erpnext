@@ -271,6 +271,8 @@ SEND_ERRORS = {
 	"params_mismatch": "Template values do not match: {0} expected.",
 	"template_not_found": "The template does not exist or is not approved.",
 	"document_required": "This template needs the document: tick «Attach the document (PDF)».",
+	"unknown_user": "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again».",
+	"not_found": "Hadir Chat cannot find this customer or document yet; try again in a minute.",
 	"not_allowed": "Hadir Chat does not allow this for your account.",
 	"blocked": "Stopped: ask a Hadir Chat administrator.",
 }
@@ -335,7 +337,8 @@ def customer_link(doctype: str, name: str):
 	          "unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.", "system_refused": "ERPNext refused to let Hadir Chat read this document.",
 	          "no_gateway": "Payment links are not set up in Hadir Chat yet.",
 	          "not_allowed": "Hadir Chat does not allow this for your account.", "not_customer_document": "Only a confirmed customer document can be sent from ERPNext.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
-	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute."}
+	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute.",
+	          "unknown_user": "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again»."}
 	try:
 		answer = pairing.client().request("POST", path, body)
 	except HadirError as e:

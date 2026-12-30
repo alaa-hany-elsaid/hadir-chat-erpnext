@@ -428,3 +428,11 @@ msgstr "غير مربوط، الصق الرمز من حاضر شات."
 #: hadir_erpnext/doctype/hadir_settings/hadir_settings.js
 msgid "Disconnect ERPNext from Hadir Chat? Customer notifications and the chat on your website stop until you connect again."
 msgstr "فصل ERPNext عن حاضر شات؟ تتوقف إشعارات العملاء والمحادثة في موقعك حتى تربط من جديد."
+
+#: hadir_erpnext/api.py
+msgid "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again»."
+msgstr "لا يعرف حاضر شات مستخدمك بعد: اطلب من المدير الضغط على «أرسل فريقي مرة أخرى»."
+
+#: hadir_erpnext/api.py
+msgid "Hadir Chat cannot find this customer or document yet; try again in a minute."
+msgstr "لا يجد حاضر شات هذا العميل أو المستند بعد؛ حاول بعد دقيقة."
