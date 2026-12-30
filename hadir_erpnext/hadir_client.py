@@ -16,7 +16,7 @@ import urllib.request
 import uuid
 
 DEFAULT_BASE_URL = "https://app.hadir.chat/api/v1/hadir"
-USER_AGENT = "hadir-erpnext/0.2.1"
+USER_AGENT = "hadir-erpnext/0.3.0"
 TIMEOUT = 20
 
 

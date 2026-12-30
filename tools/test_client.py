@@ -60,7 +60,7 @@ class ClientTest(unittest.TestCase):
 		ts = req.get_header("X-hadir-timestamp")
 		expected = hc.sign("s3cret", ts, "POST", "/api/v1/hadir/messaging/messages", body)
 		self.assertEqual(req.get_header("X-hadir-signature"), expected)
-		self.assertEqual(req.get_header("User-agent"), "hadir-erpnext/0.2.1")
+		self.assertEqual(req.get_header("User-agent"), "hadir-erpnext/0.3.0")
 		self.assertIn("Idempotency-key", dict(req.header_items()))
 		self.assertEqual(answer, {"message": {"id": 1}})
 		self.assertNotIn("conversation_id", body)
