@@ -22,3 +22,25 @@ class TestTechnicalUsers(FrappeTestCase):
 		self.assertTrue(pairing.is_bot(pairing.BOT_USER) and pairing.is_bot(pairing.LEGACY_BOT_USER))
 		self.assertFalse(pairing.is_bot("someone@example.com"))
 		self.assertTrue({pairing.LEGACY_AI_USER, pairing.LEGACY_BOT_USER} <= pairing.SKIP_USERS)
+
+
+class TestReinstall(FrappeTestCase):
+	"""Session 4, 2026-12-31: install, uninstall, install, pair: the app refused its own users."""
+
+	def test_a_reinstall_takes_back_its_own_users(self):
+		ai = pairing._ai_user()
+		pairing.before_uninstall()
+		self.assertFalse(frappe.db.get_value("User", ai, "enabled"))
+		# The uninstall drops the app's tables, «Hadir Member Key» with them.
+		frappe.db.delete("Hadir Member Key", {"user": ai})
+		self.assertEqual(pairing._ai_user(), ai)
+		self.assertTrue(frappe.db.get_value("User", ai, "enabled"))
+
+	def test_someone_elses_user_is_still_refused(self):
+		email = "hadir-someone-else@example.com"
+		if not frappe.db.exists("User", email):
+			frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": "Else", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+		with self.assertRaises(frappe.ValidationError):
+			pairing._technical_user(email, "Else", [], "ai")

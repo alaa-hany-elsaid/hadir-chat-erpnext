@@ -8,6 +8,7 @@ add_permission so standard roles keep their access; an employee key only after t
 in, never replacing a key the app did not make, and revoked on disconnect.
 """
 
+import json
 import time
 
 import frappe
@@ -310,9 +311,25 @@ def _mcp():
 
 
 # ---------------------------------------------------------------- technical users and keys
+# The app's own users, remembered in Frappe's core defaults before an uninstall: the uninstall drops the app's tables
+# with «Hadir Member Key», and a reinstall would otherwise refuse its own users as someone else's (Session 4,
+# 2026-12-31: install, uninstall, install, pair refused).
+OWN_USERS_DEFAULT = "hadir_erpnext_own_users"
+
+
+def _own_users_from_before():
+	try:
+		return set(json.loads(frappe.db.get_default(OWN_USERS_DEFAULT) or "[]"))
+	except ValueError:
+		return set()
+
+
 def _technical_user(email, first_name, roles, role_key):
 	if frappe.db.exists("User", email):
-		if not frappe.db.exists("Hadir Member Key", {"user": email, "role": role_key}):
+		if (
+			not frappe.db.exists("Hadir Member Key", {"user": email, "role": role_key})
+			and email not in _own_users_from_before()
+		):
 			frappe.throw(
 				_(
 					"A user {0} already exists and was not made by this app. Remove it, then pair again."
@@ -1199,7 +1216,15 @@ def retry_contacts():
 
 
 def before_uninstall():
-	"""Uninstall: every secret the app made is cleared and its users switched off."""
+	"""Uninstall: every secret the app made is cleared and its users switched off. Their names stay in Frappe's
+	defaults (OWN_USERS_DEFAULT), so a reinstall takes them back."""
+	own = [
+		user
+		for user in (*AI_USERS, *BOT_USERS)
+		if frappe.db.exists("User", user) and frappe.db.exists("Hadir Member Key", {"user": user})
+	]
+	if own:
+		frappe.db.set_default(OWN_USERS_DEFAULT, json.dumps(sorted(set(own) | _own_users_from_before())))
 	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
 		_revoke(user)
 	for user in (*AI_USERS, *BOT_USERS):
