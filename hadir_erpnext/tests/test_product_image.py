@@ -22,14 +22,31 @@ class TestProductImage(FrappeTestCase):
 	def _item(self, code, **kw):
 		if frappe.db.exists("Item", code):
 			frappe.delete_doc("Item", code, force=True)
+		# A fresh CI site has no units or item groups yet: the test makes its own.
+		if not frappe.db.exists("UOM", "HTE Unit"):
+			frappe.get_doc({"doctype": "UOM", "uom_name": "HTE Unit"}).insert(ignore_permissions=True)
 		group = frappe.db.get_value("Item Group", {"is_group": 0}, "name")
+		if not group:
+			parent = frappe.db.get_value("Item Group", {"is_group": 1}, "name")
+			group = (
+				frappe.get_doc(
+					{
+						"doctype": "Item Group",
+						"item_group_name": "HTE Group",
+						"parent_item_group": parent,
+						"is_group": 0,
+					}
+				)
+				.insert(ignore_permissions=True)
+				.name
+			)
 		return frappe.get_doc(
 			{
 				"doctype": "Item",
 				"item_code": code,
 				"item_name": code,
 				"item_group": group,
-				"stock_uom": "Nos",
+				"stock_uom": "HTE Unit",
 				**kw,
 			}
 		).insert(ignore_permissions=True)
