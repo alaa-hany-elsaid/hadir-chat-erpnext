@@ -195,6 +195,11 @@ def record_payment(
 	for row in pe.references:
 		row.allocated_amount = amount
 	pe.posting_date = date
+	if inv.currency != frappe.get_cached_value("Company", inv.company, "default_currency"):
+		# Booked at the invoice's own rate: Hadir does not know the bank's, and another rate makes ERPNext post an
+		# exchange gain/loss Journal Entry that the automation user may not (and should not) make. The account stays
+		# in the invoice's currency, so the amount is exact; the merchant books any rate difference themselves.
+		pe.source_exchange_rate = pe.target_exchange_rate = inv.conversion_rate
 	pe.reference_no = reference_no or ref or inv.name
 	pe.reference_date = reference_date or date
 	if ref:
