@@ -14,8 +14,15 @@ class TestHadirPairingLost(FrappeTestCase):
 	def setUp(self):
 		s = frappe.get_single("Hadir Settings")
 		self.before = {k: s.get(k) for k in ("paired", "pairing_id", "lost_reason", "engine_url")}
-		frappe.db.set_single_value("Hadir Settings", {"paired": 1, "pairing_id": "test-pairing", "lost_reason": None,
-			"engine_url": s.engine_url or "https://engine.test"})
+		frappe.db.set_single_value(
+			"Hadir Settings",
+			{
+				"paired": 1,
+				"pairing_id": "test-pairing",
+				"lost_reason": None,
+				"engine_url": s.engine_url or "https://engine.test",
+			},
+		)
 
 	def tearDown(self):
 		frappe.db.set_single_value("Hadir Settings", self.before)
@@ -25,9 +32,12 @@ class TestHadirPairingLost(FrappeTestCase):
 			def request(self, *a, **k):
 				raise HadirError(status, code, code)
 
-		with patch.object(pairing, "client", lambda: Refusing()), patch.object(pairing, "_forget_pairing", self._forget), patch.object(
-			pairing, "is_paired", lambda: True
-		), patch.object(pairing, "retry_contacts", lambda: None):
+		with (
+			patch.object(pairing, "client", lambda: Refusing()),
+			patch.object(pairing, "_forget_pairing", self._forget),
+			patch.object(pairing, "is_paired", lambda: True),
+			patch.object(pairing, "retry_contacts", lambda: None),
+		):
 			pairing.heartbeat()
 
 	def _forget(self):

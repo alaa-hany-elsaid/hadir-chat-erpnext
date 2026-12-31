@@ -1,4 +1,5 @@
 """Hadir Chat on the ERPNext website (owner item 5, contract R9): the data one page needs, made on the server."""
+
 import frappe
 
 from . import pairing

@@ -42,7 +42,6 @@ AUTOMATION_PERMS = {
 	"Account": ("read",),
 	"Price List": ("read",),
 	"POS Invoice": ("read",),
-	"Coupon Code": ("read",),
 	# Reads, always (module freeze 2026-12-30: tracking_read, accounting_read, Session 4's reads).
 	"Shipment": ("read",),
 	"Shipment Parcel": ("read",),
@@ -68,7 +67,10 @@ AUTOMATION_FEATURE_PERMS = {
 	"payment_links": {"Payment Entry": ("create", "write", "submit")},
 	"coupons": {"Coupon Code": ("create",)},
 	# Module freeze (2026-12-30): one entry per right the heartbeat lists; never delete.
-	"order_mark_paid": {"Payment Entry": ("create", "write", "submit"), "Sales Invoice": ("create", "write", "submit")},
+	"order_mark_paid": {
+		"Payment Entry": ("create", "write", "submit"),
+		"Sales Invoice": ("create", "write", "submit"),
+	},
 	"cod_answer": {"Sales Order": ("write", "submit", "cancel")},
 	"payment_record": {"Payment Entry": ("create", "write", "submit")},
 	"bank_payments": {"Payment Entry": ("create", "write", "submit")},
@@ -135,6 +137,8 @@ def bot_user_name():
 
 def is_bot(user):
 	return user in BOT_USERS
+
+
 EVENT_DOCTYPES = [
 	"Sales Order",
 	"Delivery Note",
@@ -220,13 +224,18 @@ def _setup_automation_role(perms=None):
 	for doctype, ptypes in perms.items():
 		if not frappe.db.exists("DocType", doctype):
 			continue
-		if not frappe.db.exists("Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}):
+		if not frappe.db.exists(
+			"Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}
+		):
 			add_permission(doctype, AUTOMATION_ROLE, 0)
 		for ptype in ("read", "write", "create", "submit", "cancel", "delete"):
 			want = 1 if ptype in ptypes else 0
-			if frappe.db.get_value(
-				"Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}, ptype
-			) != want:
+			if (
+				frappe.db.get_value(
+					"Custom DocPerm", {"parent": doctype, "role": AUTOMATION_ROLE, "permlevel": 0}, ptype
+				)
+				!= want
+			):
 				update_permission_property(doctype, AUTOMATION_ROLE, 0, ptype, want)
 
 
@@ -253,8 +262,10 @@ CAPABILITIES = ("payment_hints_v2", "due_hints", "bank_payments", "record_paymen
 
 def _features():
 	"""What this site can do that the engine needs to know (M2): Point of Sale in use, the Shipment doctype present."""
-	return {"pos": bool(frappe.db.exists("DocType", "POS Profile") and frappe.db.count("POS Profile")),
-	        "shipment": bool(frappe.db.exists("DocType", "Shipment"))}
+	return {
+		"pos": bool(frappe.db.exists("DocType", "POS Profile") and frappe.db.count("POS Profile")),
+		"shipment": bool(frappe.db.exists("DocType", "Shipment")),
+	}
 
 
 def _site_identity():
@@ -284,7 +295,9 @@ def _companies():
 
 def _default_company():
 	"""The site's default company (Global Defaults, else the first one), with its currency (contract A4)."""
-	name = frappe.defaults.get_global_default("company") or frappe.db.get_value("Company", {}, "name", order_by="name")
+	name = frappe.defaults.get_global_default("company") or frappe.db.get_value(
+		"Company", {}, "name", order_by="name"
+	)
 	if not name:
 		return None
 	return {"name": name, "currency": frappe.db.get_value("Company", name, "default_currency")}
@@ -405,9 +418,6 @@ def do_pair(code):
 	ai, bot = _ai_user(), _bot_user()
 	ai_key, ai_secret = _keys(ai)
 	bot_key, bot_secret = _keys(bot)
-	company = frappe.defaults.get_global_default("company") or frappe.db.get_single_value(
-		"Global Defaults", "default_company"
-	)
 	payload = {
 		"code": code,
 		"base_url": get_url(),
@@ -415,10 +425,6 @@ def do_pair(code):
 		"app_version": _app_version(),
 		"module_version": _app_version(),
 		"apps": frappe.get_installed_apps(),
-		"company": {
-			"name": company,
-			"currency": frappe.db.get_value("Company", company, "default_currency") if company else None,
-		},
 		"companies": _companies(),
 		"company": _default_company(),
 		"time_zone": _time_zone(),
@@ -485,7 +491,7 @@ def push_members_job():
 	"""Background: link every employee after pairing; a failure is logged and the heartbeat retries."""
 	try:
 		push_members(first=True)
-	except Exception as e:  # noqa: BLE001 -- logged, not raised: the heartbeat's sync_members retries
+	except Exception as e:  # logged, not raised: the heartbeat's sync_members retries
 		frappe.log_error(title="Hadir Chat employees", message=_safe(e))
 
 
@@ -566,7 +572,13 @@ def push_members(users=None, first=False):
 			if not user:
 				continue
 			_store_link_state(user.name, row.get("status"))
-			frappe.db.set_value("User", user.name, "hadir_pending_admin", 1 if row.get("pending_admin_confirmation") else 0, update_modified=False)
+			frappe.db.set_value(
+				"User",
+				user.name,
+				"hadir_pending_admin",
+				1 if row.get("pending_admin_confirmation") else 0,
+				update_modified=False,
+			)
 
 
 # Contract v4.1 §3: mapping only says who a reply sent from ERPNext is attributed to; it grants nothing.
@@ -585,13 +597,20 @@ def read_member_states():
 	s = settings()
 	since = s.members_synced_at or ""
 	answer = client().request(
-		"GET", "/api/v1/hadir/erpnext/members/status" + (f"?since={frappe.utils.quote(since)}" if since else "")
+		"GET",
+		"/api/v1/hadir/erpnext/members/status" + (f"?since={frappe.utils.quote(since)}" if since else ""),
 	)
 	for row in answer.get("members") or []:
 		name = row.get("external_user_id")
 		if name and frappe.db.exists("User", name):
 			_store_link_state(name, row.get("status"))
-			frappe.db.set_value("User", name, "hadir_pending_admin", 1 if row.get("pending_admin_confirmation") else 0, update_modified=False)
+			frappe.db.set_value(
+				"User",
+				name,
+				"hadir_pending_admin",
+				1 if row.get("pending_admin_confirmation") else 0,
+				update_modified=False,
+			)
 	frappe.db.set_value("Hadir Settings", None, "members_synced_at", frappe.utils.now_datetime().isoformat())
 
 
@@ -641,8 +660,10 @@ def widget_page_data(path, lang, user):
 	s = settings()
 	if not (s.paired and s.widget_enabled):
 		return None
+
 	def paths(value):
 		return [p.strip() for p in (value or "").split(",") if p.strip().startswith("/")]
+
 	include, exclude = paths(s.widget_include), paths(s.widget_exclude)
 	if include and not any(path == p or path.startswith(p.rstrip("/") + "/") for p in include):
 		return None
@@ -665,13 +686,24 @@ def widget_page_data(path, lang, user):
 	if not (data.get("plan") or {}).get("widget", True):
 		return None
 	arabic = (lang or "").startswith("ar")
-	page = {"baseUrl": base_url, "sdkPath": sdk_path, "websiteToken": widget["website_token"], "locale": "ar" if arabic else "en",
-	        "dir": "rtl" if arabic else "ltr", "showOnMobile": not s.widget_hide_on_phones, "source": "erpnext"}
+	page = {
+		"baseUrl": base_url,
+		"sdkPath": sdk_path,
+		"websiteToken": widget["website_token"],
+		"locale": "ar" if arabic else "en",
+		"dir": "rtl" if arabic else "ltr",
+		"showOnMobile": not s.widget_hide_on_phones,
+		"source": "erpnext",
+	}
 	secret = frappe.cache().get_value("hadir_widget_identity_secret")
 	if user and user != "Guest" and secret:
 		identifier = f"erpnext-{frappe.local.site}-{user}"
-		page["user"] = {"identifier": identifier, "identifier_hash": hmac.new(secret.encode(), identifier.encode(), hashlib.sha256).hexdigest(),
-		                "name": frappe.db.get_value("User", user, "full_name") or "", "email": user if "@" in user else ""}
+		page["user"] = {
+			"identifier": identifier,
+			"identifier_hash": hmac.new(secret.encode(), identifier.encode(), hashlib.sha256).hexdigest(),
+			"name": frappe.db.get_value("User", user, "full_name") or "",
+			"email": user if "@" in user else "",
+		}
 	return page
 
 
@@ -679,10 +711,21 @@ def apply_widget_recommended(values):
 	"""Hadir's «تشغيل الموصى به» (heartbeat settings.widget_recommended): switches the website chat on once, unless an
 	administrator already set it by hand; a later false never turns it off."""
 	s = settings()
-	if not (isinstance(values, dict) and values.get("widget_recommended")) or s.widget_set_by_hand or s.widget_recommended_applied:
+	if (
+		not (isinstance(values, dict) and values.get("widget_recommended"))
+		or s.widget_set_by_hand
+		or s.widget_recommended_applied
+	):
 		return
-	frappe.db.set_value("Hadir Settings", None, {"widget_enabled": 1, "widget_recommended_applied": 1,
-	                                             "widget_note": "شغّلناه من حاضر (تشغيل الموصى به)"})
+	frappe.db.set_value(
+		"Hadir Settings",
+		None,
+		{
+			"widget_enabled": 1,
+			"widget_recommended_applied": 1,
+			"widget_note": "شغّلناه من حاضر (تشغيل الموصى به)",
+		},
+	)
 
 
 def store_engine_settings(values):
@@ -690,7 +733,9 @@ def store_engine_settings(values):
 	import json
 
 	if isinstance(values, dict):
-		frappe.db.set_value("Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True))
+		frappe.db.set_value(
+			"Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
+		)
 
 
 def _store_rights(rights):
@@ -702,7 +747,9 @@ def _store_rights(rights):
 	except ValueError:
 		values = {}
 	values["rights"] = sorted(set(rights))
-	frappe.db.set_value("Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True))
+	frappe.db.set_value(
+		"Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
+	)
 	apply_automation_rights(values["rights"])
 
 
@@ -719,7 +766,9 @@ def engine_setting(key, default=None):
 def revoke_employee_keys():
 	"""Contract v4.1 §2: per-employee keys are gone. Revoke every employee key the app minted (heartbeat
 	revoke_employee_keys, the 0.3.0 patch, unpairing)."""
-	for user in frappe.get_all("Hadir Member Key", filters={"role": "member", "made_by_app": 1}, pluck="user"):
+	for user in frappe.get_all(
+		"Hadir Member Key", filters={"role": "member", "made_by_app": 1}, pluck="user"
+	):
 		_revoke(user)
 	frappe.db.delete("Hadir Member Key", {"role": "member"})
 
@@ -771,7 +820,9 @@ def heartbeat():
 		)
 		store_engine_settings(answer.get("settings"))
 		apply_widget_recommended(answer.get("settings"))
-		if "rights" in answer and sorted(answer.get("rights") or []) != sorted(engine_setting("rights", []) or []):
+		if "rights" in answer and sorted(answer.get("rights") or []) != sorted(
+			engine_setting("rights", []) or []
+		):
 			_store_rights(answer.get("rights") or [])
 		if answer.get("sync_members"):
 			push_members(first=True)
@@ -786,7 +837,10 @@ def heartbeat():
 			# unknown_pairing (404, Session 2 2026-12-30): Hadir no longer knows this pairing (connected again to
 			# another site, or removed in Hadir). Either way this one forgets the pairing, and Hadir Settings says so
 			# until an administrator connects it again. Any other 404 is only logged: a passing error never disconnects.
-			frappe.log_error(title="Hadir Chat heartbeat", message=f"Hadir Chat no longer knows this site ({e.code}); connect it again.")
+			frappe.log_error(
+				title="Hadir Chat heartbeat",
+				message=f"Hadir Chat no longer knows this site ({e.code}); connect it again.",
+			)
 			_forget_pairing()
 			frappe.db.set_single_value("Hadir Settings", "lost_reason", e.code)
 			frappe.db.commit()
@@ -837,8 +891,15 @@ def hint_user_renamed(doc, method=None, old=None, new=None, merge=False):
 		"hadir_erpnext.pairing.send_hints",
 		queue="short",
 		enqueue_after_commit=True,
-		events=[{"doctype": "User", "name": new or doc.name, "old_name": old, "event": "login/email changed",
-		         "modified": str(frappe.utils.now_datetime())}],
+		events=[
+			{
+				"doctype": "User",
+				"name": new or doc.name,
+				"old_name": old,
+				"event": "login/email changed",
+				"modified": str(frappe.utils.now_datetime()),
+			}
+		],
 	)
 
 
@@ -896,12 +957,20 @@ def _customer_phone_email(doc):
 	if phone and email:
 		return phone, email
 	links = frappe.get_all(
-		"Dynamic Link", filters={"link_doctype": "Customer", "link_name": doc.name, "parenttype": ["in", ["Contact", "Address"]]},
+		"Dynamic Link",
+		filters={
+			"link_doctype": "Customer",
+			"link_name": doc.name,
+			"parenttype": ["in", ["Contact", "Address"]],
+		},
 		fields=["parent", "parenttype"],
 	)
 	for link in links:
 		if link.parenttype == "Contact":
-			row = frappe.db.get_value("Contact", link.parent, ["mobile_no", "phone", "email_id"], as_dict=True) or {}
+			row = (
+				frappe.db.get_value("Contact", link.parent, ["mobile_no", "phone", "email_id"], as_dict=True)
+				or {}
+			)
 			phone = phone or row.get("mobile_no") or row.get("phone")
 			email = email or row.get("email_id")
 		else:
@@ -950,7 +1019,11 @@ def _all_phones_emails(doc):
 	add(emails, doc.get("email_id"))
 	links = frappe.get_all(
 		"Dynamic Link",
-		filters={"link_doctype": "Customer", "link_name": doc.name, "parenttype": ["in", ["Contact", "Address"]]},
+		filters={
+			"link_doctype": "Customer",
+			"link_name": doc.name,
+			"parenttype": ["in", ["Contact", "Address"]],
+		},
 		fields=["parent", "parenttype"],
 	)
 	for link in links:
@@ -988,7 +1061,10 @@ def send_customers(names):
 				continue
 			for result in answer.get("results") or []:
 				if result.get("status") == "refused":
-					frappe.log_error(title="Hadir Chat contact refused", message=f"reason: {result.get('reason') or 'unknown'}")
+					frappe.log_error(
+						title="Hadir Chat contact refused",
+						message=f"reason: {result.get('reason') or 'unknown'}",
+					)
 				_forget_retry(result.get("external_id"))
 		return
 	for d in docs:
@@ -1045,7 +1121,10 @@ def queue_linked_customers(doc, method=None):
 	for link in doc.get("links") or []:
 		if link.link_doctype == "Customer":
 			frappe.enqueue(
-				"hadir_erpnext.pairing.send_customer", queue="short", enqueue_after_commit=True, name=link.link_name
+				"hadir_erpnext.pairing.send_customer",
+				queue="short",
+				enqueue_after_commit=True,
+				name=link.link_name,
 			)
 
 
@@ -1060,11 +1139,20 @@ def import_customers_now():
 
 
 def import_customers_job(start=0, size=200):
-	names = frappe.get_all("Customer", filters={"disabled": 0}, pluck="name", order_by="creation asc", start=start, page_length=size)
+	names = frappe.get_all(
+		"Customer",
+		filters={"disabled": 0},
+		pluck="name",
+		order_by="creation asc",
+		start=start,
+		page_length=size,
+	)
 	send_customers(names)
 	frappe.db.commit()
 	if len(names) == size:
-		frappe.enqueue("hadir_erpnext.pairing.import_customers_job", queue="long", start=start + size, size=size)
+		frappe.enqueue(
+			"hadir_erpnext.pairing.import_customers_job", queue="long", start=start + size, size=size
+		)
 
 
 def retry_contacts():

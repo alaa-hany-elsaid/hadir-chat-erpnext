@@ -83,7 +83,8 @@ def customer_summary(a):
 		"outstanding": _m(own["outstanding"], currency),
 		"overdue": _m(own["overdue"], currency),
 		"by_currency": [
-			{"outstanding": _m(v["outstanding"], cur), "overdue": _m(v["overdue"], cur)} for cur, v in sorted(totals.items())
+			{"outstanding": _m(v["outstanding"], cur), "overdue": _m(v["overdue"], cur)}
+			for cur, v in sorted(totals.items())
 		],
 		"last_orders": [
 			{
@@ -297,16 +298,27 @@ def record_payment(a):
 	from . import money
 
 	try:
-		out = money.record_payment(a["invoice"], a["amount_minor"], currency=a.get("currency"), payment_date=a.get("payment_date"),
-		                           external_ref=a.get("external_ref"), allow_partial=a.get("allow_partial") is not False,
-		                           mode_of_payment=a.get("mode_of_payment"), reference_no=a.get("reference_no"),
-		                           reference_date=a.get("reference_date"))
+		out = money.record_payment(
+			a["invoice"],
+			a["amount_minor"],
+			currency=a.get("currency"),
+			payment_date=a.get("payment_date"),
+			external_ref=a.get("external_ref"),
+			allow_partial=a.get("allow_partial") is not False,
+			mode_of_payment=a.get("mode_of_payment"),
+			reference_no=a.get("reference_no"),
+			reference_date=a.get("reference_date"),
+		)
 	except money.Refused as e:
 		frappe.db.rollback()
 		raise ToolRefused(e.code, e.message) from None
 	if not out["duplicate"]:
 		_note("Payment Entry", out["payment_id"], a)
-	return {**out, "payment_entry": out["payment_id"], "amount": _m(_from_minor(out["amount_minor"], out["currency"]), out["currency"])}
+	return {
+		**out,
+		"payment_entry": out["payment_id"],
+		"amount": _m(_from_minor(out["amount_minor"], out["currency"]), out["currency"]),
+	}
 
 
 def create_customer(a):
@@ -404,7 +416,10 @@ TOOLS = {
 		hold_stock,
 		"write",
 		"Staff (confirmed in Hadir): reserve stock for a sales order",
-		_s({"item_code": S, "qty": N, "warehouse": S, "sales_order": S, "idempotency_key": S, "note": S}, ["item_code", "qty", "idempotency_key"]),
+		_s(
+			{"item_code": S, "qty": N, "warehouse": S, "sales_order": S, "idempotency_key": S, "note": S},
+			["item_code", "qty", "idempotency_key"],
+		),
 	),
 	"erpnext.confirm_delivery": (
 		confirm_delivery,
@@ -417,8 +432,19 @@ TOOLS = {
 		"write",
 		"Staff (confirmed in Hadir): record a customer payment on an invoice",
 		_s(
-			{"invoice": S, "amount_minor": I, "currency": S, "mode_of_payment": S, "reference_no": S, "reference_date": S,
-			 "payment_date": S, "external_ref": S, "allow_partial": {"type": "boolean"}, "idempotency_key": S, "note": S},
+			{
+				"invoice": S,
+				"amount_minor": I,
+				"currency": S,
+				"mode_of_payment": S,
+				"reference_no": S,
+				"reference_date": S,
+				"payment_date": S,
+				"external_ref": S,
+				"allow_partial": {"type": "boolean"},
+				"idempotency_key": S,
+				"note": S,
+			},
 			["invoice", "amount_minor", "currency", "idempotency_key"],
 		),
 	),
@@ -426,7 +452,17 @@ TOOLS = {
 		create_customer,
 		"write",
 		"Staff (confirmed in Hadir): create a customer",
-		_s({"customer_name": S, "customer_type": S, "mobile_no": S, "email_id": S, "idempotency_key": S, "note": S}, ["customer_name", "idempotency_key"]),
+		_s(
+			{
+				"customer_name": S,
+				"customer_type": S,
+				"mobile_no": S,
+				"email_id": S,
+				"idempotency_key": S,
+				"note": S,
+			},
+			["customer_name", "idempotency_key"],
+		),
 	),
 	"erpnext.add_comment": (
 		add_comment,
@@ -437,7 +473,12 @@ TOOLS = {
 }
 
 
-STAFF_TOOLS = {"erpnext.hold_stock", "erpnext.confirm_delivery", "erpnext.record_payment", "erpnext.create_customer"}
+STAFF_TOOLS = {
+	"erpnext.hold_stock",
+	"erpnext.confirm_delivery",
+	"erpnext.record_payment",
+	"erpnext.create_customer",
+}
 
 
 def _reply(payload, status=200):
@@ -507,12 +548,34 @@ def handle():
 		cache_key = None
 		if staff_tool:
 			if not args.get("idempotency_key"):
-				return _reply({"jsonrpc": "2.0", "id": mid, "result": {"isError": True, "content": [
-					{"type": "text", "text": json.dumps({"error": "idempotency_key_required", "message": "idempotency_key is required"})}]}})
-			cache_key = f"hadir_tool:{frappe.session.user}:{params.get('name')}:{args['idempotency_key'][:64]}"
+				return _reply(
+					{
+						"jsonrpc": "2.0",
+						"id": mid,
+						"result": {
+							"isError": True,
+							"content": [
+								{
+									"type": "text",
+									"text": json.dumps(
+										{
+											"error": "idempotency_key_required",
+											"message": "idempotency_key is required",
+										}
+									),
+								}
+							],
+						},
+					}
+				)
+			cache_key = (
+				f"hadir_tool:{frappe.session.user}:{params.get('name')}:{args['idempotency_key'][:64]}"
+			)
 			done = frappe.cache().get_value(cache_key)
 			if done:
-				return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": done}]}})
+				return _reply(
+					{"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": done}]}}
+				)
 		try:
 			result = tool[0](args)
 		except ToolRefused as e:
@@ -523,7 +586,9 @@ def handle():
 					"id": mid,
 					"result": {
 						"isError": True,
-						"content": [{"type": "text", "text": json.dumps({"error": e.code, "message": str(e)})}],
+						"content": [
+							{"type": "text", "text": json.dumps({"error": e.code, "message": str(e)})}
+						],
 					},
 				}
 			)

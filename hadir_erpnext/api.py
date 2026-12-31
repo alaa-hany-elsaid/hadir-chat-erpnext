@@ -25,8 +25,14 @@ def _customer_for(doctype, name):
 	if doctype == "Customer":
 		return frappe.get_doc("Customer", name)
 	doc = frappe.get_doc(doctype, name)
-	customer = doc.get("customer") or doc.get("party_name") or (doc.get("party") if doc.get("party_type") == "Customer" else None)
-	return frappe.get_doc("Customer", customer) if customer and frappe.db.exists("Customer", customer) else None
+	customer = (
+		doc.get("customer")
+		or doc.get("party_name")
+		or (doc.get("party") if doc.get("party_type") == "Customer" else None)
+	)
+	return (
+		frappe.get_doc("Customer", customer) if customer and frappe.db.exists("Customer", customer) else None
+	)
 
 
 @frappe.whitelist()
@@ -174,8 +180,12 @@ def invoice_share_link(name: str):
 	doc = frappe.get_doc("Sales Invoice", name)
 	live = frappe.get_all(
 		"Document Share Key",
-		filters={"reference_doctype": "Sales Invoice", "reference_docname": name, "expires_on": [">", nowdate()],
-		         "owner": ["in", pairing._share_key_owners()]},
+		filters={
+			"reference_doctype": "Sales Invoice",
+			"reference_docname": name,
+			"expires_on": [">", nowdate()],
+			"owner": ["in", pairing._share_key_owners()],
+		},
 		fields=["key", "expires_on"],
 		order_by="expires_on desc",
 		limit=1,
@@ -204,7 +214,7 @@ def set_payment_method(doc, method=None):
 
 # ---------------------------------------------------------------- «إرسال واتساب» through the connection (contract R10)
 DOC_DOCTYPES = ("Sales Invoice", "Sales Order", "Quotation", "Delivery Note", "POS Invoice")
-SEND_DOCTYPES = DOC_DOCTYPES + ("Customer", "Payment Entry", "Lead")
+SEND_DOCTYPES = (*DOC_DOCTYPES, "Customer", "Payment Entry", "Lead")
 
 
 @frappe.whitelist(methods=["GET"])
@@ -215,13 +225,25 @@ def send_options():
 		return {"paired": False, "options": []}
 	user = frappe.utils.quote(frappe.session.user, safe="")
 	try:
-		inboxes = pairing.client().request("GET", f"/api/v1/hadir/erpnext/inboxes?user={user}").get("inboxes") or []
+		inboxes = (
+			pairing.client().request("GET", f"/api/v1/hadir/erpnext/inboxes?user={user}").get("inboxes") or []
+		)
 		out = []
 		for inbox in inboxes:
 			label = inbox.get("name") or str(inbox.get("id"))
 			out.append({"value": f"{inbox.get('id')}|", "label": _("{0} · message").format(label)})
-			for t in pairing.client().request("GET", f"/api/v1/hadir/erpnext/templates?user={user}&inbox={inbox.get('id')}").get("templates") or []:
-				out.append({"value": f"{inbox.get('id')}|{t.get('id')}", "label": f"{label} · {t.get('name')} ({t.get('language') or ''})"})
+			for t in (
+				pairing.client()
+				.request("GET", f"/api/v1/hadir/erpnext/templates?user={user}&inbox={inbox.get('id')}")
+				.get("templates")
+				or []
+			):
+				out.append(
+					{
+						"value": f"{inbox.get('id')}|{t.get('id')}",
+						"label": f"{label} · {t.get('name')} ({t.get('language') or ''})",
+					}
+				)
 		return {"paired": True, "options": out}
 	except HadirError:
 		return {"paired": True, "options": []}
@@ -238,12 +260,18 @@ def send_recipient(doctype: str, name: str) -> dict:
 	if doc.get("contact_person") and frappe.db.exists("Contact", doc.contact_person):
 		contact = frappe.get_doc("Contact", doc.contact_person)
 		phone, _email = pairing._customer_phone_email(contact)
-		return {"name": contact.get("full_name") or contact.name, "phone": phone or doc.get("contact_mobile") or ""}
+		return {
+			"name": contact.get("full_name") or contact.name,
+			"phone": phone or doc.get("contact_mobile") or "",
+		}
 	customer = _customer_for(doctype, name) if doctype != "Lead" else doc
 	if not customer:
 		return {"name": "", "phone": ""}
 	phone, _email = pairing._customer_phone_email(customer)
-	return {"name": customer.get("customer_name") or customer.get("lead_name") or customer.name, "phone": phone or ""}
+	return {
+		"name": customer.get("customer_name") or customer.get("lead_name") or customer.name,
+		"phone": phone or "",
+	}
 
 
 def _record_partner(doctype, name):
@@ -268,7 +296,8 @@ SEND_ERRORS = {
 	"no_document": "This record has no PDF to attach.",
 	"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
 	"record_not_this_customer": "This document is not for this conversation's customer.",
-	"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.", "system_refused": "ERPNext refused to let Hadir Chat read this document.",
+	"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.",
+	"system_refused": "ERPNext refused to let Hadir Chat read this document.",
 	"params_mismatch": "Template values do not match: {0} expected.",
 	"template_not_found": "The template does not exist or is not approved.",
 	"document_required": "This template needs the document: tick «Attach the document (PDF)».",
@@ -280,7 +309,9 @@ SEND_ERRORS = {
 
 
 @frappe.whitelist(methods=["POST"])
-def send_through_pairing(doctype: str, name: str, option: str, values: str = "", content: str = "", attach: int = 1):
+def send_through_pairing(
+	doctype: str, name: str, option: str, values: str = "", content: str = "", attach: int = 1
+):
 	"""Hadir uses the customer's open conversation or opens one, reads the phone from the record's own contact and attaches
 	the record's PDF from ERPNext's own print format; nothing is uploaded from here."""
 	import secrets
@@ -295,8 +326,13 @@ def send_through_pairing(doctype: str, name: str, option: str, values: str = "",
 	partner = _record_partner(doctype, name)
 	if not partner:
 		frappe.throw(_("This record has no customer."))
-	body = {"user": frappe.session.user, "inbox_id": int(inbox_id), "partner": partner, "idempotency_key": secrets.token_hex(16),
-	        **check_send(doctype, name)}
+	body = {
+		"user": frappe.session.user,
+		"inbox_id": int(inbox_id),
+		"partner": partner,
+		"idempotency_key": secrets.token_hex(16),
+		**check_send(doctype, name),
+	}
 	if template_id:
 		body["template_id"] = template_id
 		body["params"] = [v.strip() for v in (values or "").splitlines() if v.strip()]
@@ -311,7 +347,9 @@ def send_through_pairing(doctype: str, name: str, option: str, values: str = "",
 	except HadirError as e:
 		if e.code == "params_mismatch" and e.details.get("expected") is not None:
 			frappe.throw(_("Template values do not match: {0} expected.").format(e.details["expected"]))
-		frappe.throw(_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status))
+		frappe.throw(
+			_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status)
+		)
 	return {"status": answer.get("status"), "conversation_id": answer.get("conversation_id")}
 
 
@@ -325,25 +363,38 @@ def customer_link(doctype: str, name: str):
 	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
 	frappe.has_permission(doctype, "read", doc=name, throw=True)
 	if doctype == "Quotation":
-		path, body = f"/api/v1/hadir/erpnext/quotations/{frappe.utils.quote(name, safe='')}/accept_link", {"expires_in_days": 7}
+		path, body = (
+			f"/api/v1/hadir/erpnext/quotations/{frappe.utils.quote(name, safe='')}/accept_link",
+			{"expires_in_days": 7},
+		)
 	elif doctype == "Sales Invoice":
 		path, body = f"/api/v1/hadir/erpnext/invoices/{frappe.utils.quote(name, safe='')}/payment_link", {}
 	else:
 		frappe.throw(_("Not available here."))
 	if not pairing.is_paired():
 		frappe.throw(_("This site is not connected to Hadir Chat yet."))
-	body.update({"user": frappe.session.user, "idempotency_key": secrets.token_hex(16), **check_send(doctype, name)})
-	errors = {"not_open": "This document is no longer open.", "record_not_this_customer": "This document is not for this conversation's customer.",
-	          "document_required": "This template needs the document: tick «Attach the document (PDF)».",
-	          "unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.", "system_refused": "ERPNext refused to let Hadir Chat read this document.",
-	          "no_gateway": "Payment links are not set up in Hadir Chat yet.",
-	          "not_allowed": "Hadir Chat does not allow this for your account.", "not_customer_document": "Only a confirmed customer document can be sent from ERPNext.", "payment_links_off": "Payment links are not set up in Hadir Chat yet.",
-	          "not_found": "Hadir Chat cannot find this document yet; try again in a minute.",
-	          "unknown_user": "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again»."}
+	body.update(
+		{"user": frappe.session.user, "idempotency_key": secrets.token_hex(16), **check_send(doctype, name)}
+	)
+	errors = {
+		"not_open": "This document is no longer open.",
+		"record_not_this_customer": "This document is not for this conversation's customer.",
+		"document_required": "This template needs the document: tick «Attach the document (PDF)».",
+		"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.",
+		"system_refused": "ERPNext refused to let Hadir Chat read this document.",
+		"no_gateway": "Payment links are not set up in Hadir Chat yet.",
+		"not_allowed": "Hadir Chat does not allow this for your account.",
+		"not_customer_document": "Only a confirmed customer document can be sent from ERPNext.",
+		"payment_links_off": "Payment links are not set up in Hadir Chat yet.",
+		"not_found": "Hadir Chat cannot find this document yet; try again in a minute.",
+		"unknown_user": "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again».",
+	}
 	try:
 		answer = pairing.client().request("POST", path, body)
 	except HadirError as e:
-		frappe.throw(_(errors.get(e.code, "Hadir Chat did not make the link ({0}).")).format(e.code or e.status))
+		frappe.throw(
+			_(errors.get(e.code, "Hadir Chat did not make the link ({0}).")).format(e.code or e.status)
+		)
 	return {"url": answer.get("url"), "expires_at": answer.get("expires_at")}
 
 
@@ -374,7 +425,10 @@ def check_send(doctype, name):
 		frappe.throw(_("Only a confirmed customer document can be sent from ERPNext."))
 	frappe.has_permission(doctype, "read", doc=name, throw=True)
 	roles = frappe.get_roles(frappe.session.user)
-	return {"record_checked": True, "sender_role": "Hadir Send WhatsApp" in roles or "System Manager" in roles}
+	return {
+		"record_checked": True,
+		"sender_role": "Hadir Send WhatsApp" in roles or "System Manager" in roles,
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -384,7 +438,9 @@ def update_order_address(sales_order: str, address: str) -> dict:
 	and only to an Address linked to the order's own customer."""
 	from frappe.contacts.doctype.address.address import get_address_display
 
-	if not pairing.is_bot(frappe.session.user) or "order_address_edit" not in (pairing.engine_setting("rights", []) or []):
+	if not pairing.is_bot(frappe.session.user) or "order_address_edit" not in (
+		pairing.engine_setting("rights", []) or []
+	):
 		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
 	so = frappe.get_doc("Sales Order", sales_order)
 	so.check_permission("read")
@@ -394,11 +450,15 @@ def update_order_address(sales_order: str, address: str) -> dict:
 		return {"error": "not_submitted"}
 	delivered = frappe.db.sql(
 		"""select 1 from `tabDelivery Note Item` dni join `tabDelivery Note` dn on dn.name = dni.parent
-		   where dni.against_sales_order = %s and dn.docstatus = 1 limit 1""", so.name)
+		   where dni.against_sales_order = %s and dn.docstatus = 1 limit 1""",
+		so.name,
+	)
 	if delivered:
 		return {"error": "delivered"}
-	linked = frappe.db.exists("Dynamic Link", {"parenttype": "Address", "parent": address, "link_doctype": "Customer",
-	                                          "link_name": so.customer})
+	linked = frappe.db.exists(
+		"Dynamic Link",
+		{"parenttype": "Address", "parent": address, "link_doctype": "Customer", "link_name": so.customer},
+	)
 	if not linked:
 		return {"error": "not_customer_address"}
 	so.db_set("shipping_address_name", address, update_modified=True)
@@ -432,9 +492,17 @@ def _money_call(fn, **kwargs):
 
 
 @frappe.whitelist(methods=["POST"])
-def register_payment(invoice: str, amount_minor: int, currency: str | None = None, payment_date: str | None = None,
-                     external_ref: str | None = None, allow_partial: int | bool = 1, reference_no: str | None = None,
-                     mode_of_payment: str | None = None, payment_account: str | None = None) -> dict:
+def register_payment(
+	invoice: str,
+	amount_minor: int,
+	currency: str | None = None,
+	payment_date: str | None = None,
+	external_ref: str | None = None,
+	allow_partial: int | bool = 1,
+	reference_no: str | None = None,
+	mode_of_payment: str | None = None,
+	payment_account: str | None = None,
+) -> dict:
 	"""E11 (bank payments) and E1: one Payment Entry on one submitted Sales Invoice, as the ERPNext twin of the Odoo
 	module's account.move.hadir_register_payment. external_ref must start HADIR-; the same one answers the same entry
 	(duplicate: true). Refusals: not_found, currency_mismatch, invalid_amount, period_closed, no_account, memo_not_hadir,
@@ -445,9 +513,18 @@ def register_payment(invoice: str, amount_minor: int, currency: str | None = Non
 	if not (external_ref or "").startswith(money.HADIR_PREFIX):
 		return {"error": "memo_not_hadir", "message": "The reference must start with HADIR-."}
 	partial = allow_partial not in (0, "0", False, "false", "False")
-	return _money_call(money.record_payment, invoice=invoice, amount_minor=int(amount_minor), currency=currency,
-	                   payment_date=payment_date, external_ref=external_ref, allow_partial=partial, reference_no=reference_no,
-	                   mode_of_payment=mode_of_payment, payment_account=payment_account)
+	return _money_call(
+		money.record_payment,
+		invoice=invoice,
+		amount_minor=int(amount_minor),
+		currency=currency,
+		payment_date=payment_date,
+		external_ref=external_ref,
+		allow_partial=partial,
+		reference_no=reference_no,
+		mode_of_payment=mode_of_payment,
+		payment_account=payment_account,
+	)
 
 
 @frappe.whitelist(methods=["POST"])

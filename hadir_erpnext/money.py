@@ -54,7 +54,13 @@ def _bank_account(company, currency):
 		return default
 	return frappe.db.get_value(
 		"Account",
-		{"company": company, "account_type": "Bank", "is_group": 0, "disabled": 0, "account_currency": currency},
+		{
+			"company": company,
+			"account_type": "Bank",
+			"is_group": 0,
+			"disabled": 0,
+			"account_currency": currency,
+		},
 		"name",
 	)
 
@@ -70,21 +76,40 @@ def _frozen(company, date):
 
 def answer(pe, inv, duplicate):
 	inv.reload()
-	return {"payment_id": pe.name, "payment_name": pe.name, "invoice": inv.name, "invoice_id": inv.name,
-	        "amount_minor": _minor(pe.paid_amount, inv.currency), "currency": inv.currency,
-	        "outstanding_minor": _minor(inv.outstanding_amount, inv.currency), "payment_state": inv.status,
-	        "duplicate": duplicate}
+	return {
+		"payment_id": pe.name,
+		"payment_name": pe.name,
+		"invoice": inv.name,
+		"invoice_id": inv.name,
+		"amount_minor": _minor(pe.paid_amount, inv.currency),
+		"currency": inv.currency,
+		"outstanding_minor": _minor(inv.outstanding_amount, inv.currency),
+		"payment_state": inv.status,
+		"duplicate": duplicate,
+	}
 
 
-def record_payment(invoice, amount_minor, currency=None, payment_date=None, external_ref=None, allow_partial=True,
-                   mode_of_payment=None, reference_no=None, reference_date=None, payment_account=None):
+def record_payment(
+	invoice,
+	amount_minor,
+	currency=None,
+	payment_date=None,
+	external_ref=None,
+	allow_partial=True,
+	mode_of_payment=None,
+	reference_no=None,
+	reference_date=None,
+	payment_account=None,
+):
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 
 	if not invoice or not frappe.db.exists("Sales Invoice", invoice):
 		raise Refused("not_found", "No submitted customer invoice with that name.")
 	# The lock first, then every read: a call that waited for another sees that one's payment.
 	_lock("Sales Invoice", invoice)
-	inv = frappe.get_doc("Sales Invoice", invoice, for_update=True)  # the latest row, not the transaction's snapshot
+	inv = frappe.get_doc(
+		"Sales Invoice", invoice, for_update=True
+	)  # the latest row, not the transaction's snapshot
 	inv.check_permission("read")
 	if inv.docstatus != 1 or inv.is_return:
 		raise Refused("not_found", "No submitted customer invoice with that name.")
@@ -118,9 +143,19 @@ def record_payment(invoice, amount_minor, currency=None, payment_date=None, exte
 	bank = None
 	if payment_account:
 		# The merchant's own choice (Hadir's settings): this company's, in the invoice's currency, a ledger account.
-		acc = frappe.db.get_value("Account", payment_account, ["company", "account_currency", "is_group", "disabled"], as_dict=True)
-		if not acc or acc.company != inv.company or acc.account_currency != inv.currency or acc.is_group or acc.disabled:
-			raise Refused("no_account", f"That payment account is not one of this company's in {inv.currency}.")
+		acc = frappe.db.get_value(
+			"Account", payment_account, ["company", "account_currency", "is_group", "disabled"], as_dict=True
+		)
+		if (
+			not acc
+			or acc.company != inv.company
+			or acc.account_currency != inv.currency
+			or acc.is_group
+			or acc.disabled
+		):
+			raise Refused(
+				"no_account", f"That payment account is not one of this company's in {inv.currency}."
+			)
 		bank = payment_account
 	elif not mode_of_payment:
 		bank = _bank_account(inv.company, inv.currency)
@@ -144,7 +179,7 @@ def record_payment(invoice, amount_minor, currency=None, payment_date=None, exte
 	try:
 		pe.insert()
 		pe.submit()
-	except Exception as e:  # noqa: BLE001 -- the period checks raise their own classes; the caller rolls back
+	except Exception as e:  # the period checks raise their own classes; the caller rolls back
 		text = f"{type(e).__name__} {e}".lower()
 		if "closed" in text or "frozen" in text:
 			raise Refused("period_closed", "That date is in a closed or frozen accounting period.") from None
@@ -169,6 +204,8 @@ def cancel_payment(external_ref):
 	pe = frappe.get_doc("Payment Entry", name)
 	if _frozen(pe.company, pe.posting_date):
 		raise Refused("period_closed", "The payment is in a frozen accounting period.")
-	pe.flags.ignore_permissions = True  # the bot holds no cancel right on Payment Entry: only this path cancels
+	pe.flags.ignore_permissions = (
+		True  # the bot holds no cancel right on Payment Entry: only this path cancels
+	)
 	pe.cancel()
 	return {"payment_id": name, "cancelled": True, "already": False}

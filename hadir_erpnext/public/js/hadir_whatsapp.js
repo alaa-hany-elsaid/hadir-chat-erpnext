@@ -2,16 +2,44 @@
 // Connected with the code (contract R10): the channels and approved templates come from Hadir Chat, Hadir uses the
 // customer's open conversation or opens one, reads the phone from the record's own contact and attaches the record's
 // PDF from ERPNext's own print format. Connected without the code: the previous way (a pasted access key).
-const HADIR_DOC_DOCTYPES = ["Sales Invoice", "Sales Order", "Quotation", "Delivery Note", "POS Invoice"];
+const HADIR_DOC_DOCTYPES = [
+	"Sales Invoice",
+	"Sales Order",
+	"Quotation",
+	"Delivery Note",
+	"POS Invoice",
+];
 
 const hadirSendThroughPairing = (frm, options, to) => {
 	const d = new frappe.ui.Dialog({
 		title: __("Send WhatsApp"),
 		fields: [
-			{ fieldname: "to_name", fieldtype: "Data", label: __("Send to"), read_only: 1, default: (to && to.name) || "" },
-			{ fieldname: "to_phone", fieldtype: "Data", label: __("The customer's WhatsApp number"), read_only: 1, default: (to && to.phone) || "" },
-			{ fieldname: "option", fieldtype: "Select", label: __("Send"), options: options, reqd: 1,
-			  default: options.length ? (options[0].value !== undefined ? options[0].value : options[0]) : "" },
+			{
+				fieldname: "to_name",
+				fieldtype: "Data",
+				label: __("Send to"),
+				read_only: 1,
+				default: (to && to.name) || "",
+			},
+			{
+				fieldname: "to_phone",
+				fieldtype: "Data",
+				label: __("The customer's WhatsApp number"),
+				read_only: 1,
+				default: (to && to.phone) || "",
+			},
+			{
+				fieldname: "option",
+				fieldtype: "Select",
+				label: __("Send"),
+				options: options,
+				reqd: 1,
+				default: options.length
+					? options[0].value !== undefined
+						? options[0].value
+						: options[0]
+					: "",
+			},
 			{
 				fieldname: "content",
 				fieldtype: "Small Text",
@@ -67,11 +95,31 @@ const hadirSendWithKey = async (frm) => {
 	const d = new frappe.ui.Dialog({
 		title: __("Send WhatsApp"),
 		fields: [
-			{ fieldname: "phone", fieldtype: "Data", label: __("The customer's number"), default: phone, read_only: 1 },
+			{
+				fieldname: "phone",
+				fieldtype: "Data",
+				label: __("The customer's number"),
+				default: phone,
+				read_only: 1,
+			},
 			{ fieldname: "text", fieldtype: "Small Text", label: __("Message") },
-			{ fieldname: "template_name", fieldtype: "Data", label: __("Or a WhatsApp template name") },
-			{ fieldname: "template_language", fieldtype: "Data", label: __("Template language"), default: "ar" },
-			{ fieldname: "template_params", fieldtype: "Code", label: __("Template values (JSON)"), default: "{}" },
+			{
+				fieldname: "template_name",
+				fieldtype: "Data",
+				label: __("Or a WhatsApp template name"),
+			},
+			{
+				fieldname: "template_language",
+				fieldtype: "Data",
+				label: __("Template language"),
+				default: "ar",
+			},
+			{
+				fieldname: "template_params",
+				fieldtype: "Code",
+				label: __("Template values (JSON)"),
+				default: "{}",
+			},
 		],
 		primary_action_label: __("Send"),
 		primary_action: async (values) => {
@@ -95,7 +143,8 @@ const hadirIsCustomerDocument = (frm) => {
 	if (["Customer", "Lead"].includes(frm.doctype)) return true;
 	if (d.docstatus !== 1) return false;
 	if (frm.doctype === "Quotation") return !["Lost", "Cancelled", "Expired"].includes(d.status);
-	if (frm.doctype === "Payment Entry") return d.payment_type === "Receive" && d.party_type === "Customer";
+	if (frm.doctype === "Payment Entry")
+		return d.payment_type === "Receive" && d.party_type === "Customer";
 	return true;
 };
 
@@ -107,9 +156,18 @@ const hadirWhatsapp = (frm) => {
 	)
 		return;
 	frm.add_custom_button(__("WhatsApp"), async () => {
-		const opts = (await frappe.call({ method: "hadir_erpnext.api.send_options", type: "GET" })).message || {};
+		const opts =
+			(await frappe.call({ method: "hadir_erpnext.api.send_options", type: "GET" }))
+				.message || {};
 		if (opts.paired) {
-			const to = (await frappe.call({ method: "hadir_erpnext.api.send_recipient", type: "GET", args: { doctype: frm.doctype, name: frm.doc.name } })).message || {};
+			const to =
+				(
+					await frappe.call({
+						method: "hadir_erpnext.api.send_recipient",
+						type: "GET",
+						args: { doctype: frm.doctype, name: frm.doc.name },
+					})
+				).message || {};
 			return hadirSendThroughPairing(frm, opts.options || [], to);
 		}
 		return hadirSendWithKey(frm);
