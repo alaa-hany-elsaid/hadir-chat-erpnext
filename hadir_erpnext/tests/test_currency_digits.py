@@ -35,6 +35,34 @@ class TestCurrencyDigits(FrappeTestCase):
 		from hadir_erpnext import permissions
 
 		doc = frappe._dict(doctype="Payment Entry", reference_no="BANK-1")
-		for ptype in ("read", "create", "write", "submit"):
-			self.assertIs(permissions.payment_entry(doc, ptype, "Administrator"), True)
-		self.assertIs(permissions.payment_entry(doc, "cancel", "Administrator"), True)
+		for ptype in ("read", "create", "write", "submit", "cancel"):
+			self.assertIs(permissions.payment_entry(doc, ptype, "Administrator"), permissions._no_objection())
+
+	def test_another_apps_refusal_always_wins(self):
+		"""Owner, 2026-12-31: our hook only narrows. With a second app whose hook refuses, the Payment Entry is refused
+		on Frappe 15 (first answer that is not None wins) and on 16 (every hook is asked)."""
+		from unittest.mock import patch
+
+		import frappe.permissions as fp
+
+		def refuser(doc, ptype=None, user=None, debug=False):
+			return False
+
+		doc = frappe.get_doc({"doctype": "Payment Entry", "reference_no": "BANK-1"})
+		ours = "hadir_erpnext.permissions.payment_entry"
+		real_hooks = frappe.get_hooks
+
+		def hooks(name=None, *args, **kwargs):
+			if name == "has_permission":
+				return {"Payment Entry": [ours, "other_app.refuse"]}
+			return real_hooks(name, *args, **kwargs)
+
+		real_call = frappe.call
+
+		def call(fn, *args, **kwargs):
+			return refuser(**kwargs) if fn == "other_app.refuse" else real_call(fn, *args, **kwargs)
+
+		with patch.object(frappe, "get_hooks", hooks), patch.object(frappe, "call", call):
+			for order in ([ours, "other_app.refuse"], ["other_app.refuse", ours]):
+				with patch.object(frappe, "get_hooks", lambda name=None, *a, _o=order, **k: {"Payment Entry": _o} if name == "has_permission" else real_hooks(name, *a, **k)):
+					self.assertFalse(fp.has_controller_permissions(doc, "create", "Administrator"), order)

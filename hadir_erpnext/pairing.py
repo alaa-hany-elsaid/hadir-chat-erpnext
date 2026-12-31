@@ -8,6 +8,8 @@ add_permission so standard roles keep their access; an employee key only after t
 in, never replacing a key the app did not make, and revoked on disconnect.
 """
 
+import time
+
 import frappe
 from frappe import _
 from frappe.utils import add_days, get_url, now_datetime
@@ -471,7 +473,34 @@ def do_pair(code):
 	# Zero setup (owner 12-29): customers flow to Hadir by themselves, existing ones first.
 	if settings().sync_contacts:
 		frappe.enqueue("hadir_erpnext.pairing.import_customers_job", queue="long", enqueue_after_commit=True)
+	# Owner, 2026-12-31: the merchant's first payment never waits for the first heartbeat. The rights come as the last
+	# step of pairing (in the answer when Hadir sends them, else one heartbeat now); a failure is logged and the
+	# scheduled heartbeat brings them a few minutes later.
+	try:
+		if "rights" in answer:
+			_store_rights(answer.get("rights") or [])
+		else:
+			heartbeat(members=False)
+		frappe.cache().set_value("hadir_rights_refreshed_at", int(time.time()))
+		_commit_for_hadir()
+	except Exception:
+		frappe.log_error(title="Hadir Chat pairing: rights", message=frappe.get_traceback())
 	return answer.get("account") or {}
+
+
+def refresh_rights_once():
+	"""On a call refused for a right Hadir has not listed yet: one heartbeat to fetch the rights, at most once a minute,
+	so a merchant's first payment after pairing is not refused. True when it asked Hadir."""
+	now = int(time.time())
+	if now - int(frappe.cache().get_value("hadir_rights_refreshed_at") or 0) < 60:
+		return False
+	frappe.cache().set_value("hadir_rights_refreshed_at", now)
+	try:
+		heartbeat(members=False)
+	except Exception:
+		frappe.log_error(title="Hadir Chat: rights refresh", message=frappe.get_traceback())
+		return False
+	return True
 
 
 def _share_key_owners():
@@ -798,8 +827,10 @@ def _rotate_company_keys():
 
 
 # ---------------------------------------------------------------- heartbeat (scheduler, */15)
-def heartbeat():
-	retry_contacts()
+def heartbeat(members=True):
+	"""members=False: the rights-only call at the end of pairing and on a refused right; employees stay with the job."""
+	if members:
+		retry_contacts()
 	if not is_paired():
 		return
 	try:
@@ -826,9 +857,9 @@ def heartbeat():
 			engine_setting("rights", []) or []
 		):
 			_store_rights(answer.get("rights") or [])
-		if answer.get("sync_members"):
+		if members and answer.get("sync_members"):
 			push_members(first=True)
-		if answer.get("members_changed"):
+		if members and answer.get("members_changed"):
 			read_member_states()
 		_rotate_company_keys()
 		if answer.get("revoke_employee_keys"):

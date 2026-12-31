@@ -511,6 +511,32 @@ def _reply(payload, status=200):
 	)
 
 
+# The reserved, not yet answered, value of a staff tool's idempotency key.
+PENDING = "__hadir_pending__"
+
+
+def _reserve(cache_key):
+	"""Reserve a staff tool's idempotency key BEFORE the tool runs (owner, 2026-12-31): two identical actions at the same
+	moment record once. None: reserved, run the tool. Otherwise the answer to give instead: the first call's answer, or
+	{"error": "in_progress"} while it is still running. An atomic SET NX in Redis; a reservation a crash left behind
+	expires after ten minutes."""
+	cache = frappe.cache()
+	key = cache.make_key(cache_key)
+	if cache.set(key, PENDING.encode(), nx=True, ex=600):
+		return None
+	value = cache.get(key)
+	value = value.decode() if isinstance(value, bytes) else value
+	if not value or value == PENDING:
+		return json.dumps({"error": "in_progress"})
+	return value
+
+
+def _release(cache_key):
+	"""A refused or failed action gives its reservation back, so the same key may be tried again."""
+	if cache_key:
+		frappe.cache().delete(frappe.cache().make_key(cache_key))
+
+
 # Guest by design: MCP clients send an API key, not a session. Without a valid key the call is
 # refused (401); with one, it runs as that key's user and with that user's permissions only.
 @frappe.whitelist(allow_guest=True, methods=["POST"])  # nosemgrep: guest-whitelisted-method
@@ -592,15 +618,23 @@ def handle():
 			cache_key = (
 				f"hadir_tool:{frappe.session.user}:{params.get('name')}:{args['idempotency_key'][:64]}"
 			)
-			done = frappe.cache().get_value(cache_key)
-			if done:
+			done = _reserve(cache_key)
+			if done is not None:
 				return _reply(
-					{"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": done}]}}
+					{
+						"jsonrpc": "2.0",
+						"id": mid,
+						"result": {
+							"isError": done.startswith('{"error"'),
+							"content": [{"type": "text", "text": done}],
+						},
+					}
 				)
 		try:
 			result = tool[0](args)
 		except ToolRefused as e:
 			frappe.db.rollback()
+			_release(cache_key)
 			return _reply(
 				{
 					"jsonrpc": "2.0",
@@ -621,6 +655,7 @@ def handle():
 			ValueError,
 		) as e:
 			frappe.db.rollback()
+			_release(cache_key)
 			return _reply(
 				{
 					"jsonrpc": "2.0",
@@ -631,6 +666,6 @@ def handle():
 		text = json.dumps(result, ensure_ascii=False, default=str)
 		if cache_key:
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the tool's write is kept before its answer is remembered
-			frappe.cache().set_value(cache_key, text, expires_in_sec=24 * 3600)
+			frappe.cache().set(frappe.cache().make_key(cache_key), text.encode(), ex=24 * 3600)
 		return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 	return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})

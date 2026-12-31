@@ -1,4 +1,6 @@
-# Hadir Chat for ERPNext
+# Hadir Chat – Omnichannel Inbox & AI Sales for ERPNext
+
+> حاضر شات: كل قنواتك في صندوق واحد، من واتساب وإنستغرام وماسنجر وتليجرام لمحادثة الموقع، ومعاها حاضر AI بيرد ويبيع ويحصّل من داخل ERPNext
 
 A Frappe app (MIT) that connects ERPNext to [Hadir Chat](https://hadir.chat): your customers' WhatsApp, Instagram, Messenger and live-chat conversations in one inbox, with their ERPNext orders, invoices and contacts beside each conversation.
 

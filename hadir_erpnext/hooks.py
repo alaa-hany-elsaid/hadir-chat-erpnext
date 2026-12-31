@@ -1,7 +1,7 @@
 app_name = "hadir_erpnext"
-app_title = "Hadir Chat"
+app_title = "Hadir Chat – Omnichannel Inbox & AI Sales for ERPNext"  # noqa: RUF001 -- the owner's product name has an en dash
 app_publisher = "Hadir Chat"
-app_description = "WhatsApp and customer conversations from Hadir Chat, inside ERPNext"
+app_description = "حاضر شات: كل قنواتك في صندوق واحد، من واتساب وإنستغرام وماسنجر وتليجرام لمحادثة الموقع، ومعاها حاضر AI بيرد ويبيع ويحصّل من داخل ERPNext"
 app_email = "support@hadir.chat"
 app_license = "mit"
 required_apps = ["erpnext"]

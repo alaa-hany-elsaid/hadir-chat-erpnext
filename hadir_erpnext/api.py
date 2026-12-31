@@ -468,8 +468,13 @@ def update_order_address(sales_order: str, address: str) -> dict:
 
 
 def _bot_with(*rights):
+	if not pairing.is_bot(frappe.session.user):
+		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
 	listed = set(pairing.engine_setting("rights", []) or [])
-	if not pairing.is_bot(frappe.session.user) or not listed.intersection(rights):
+	if not listed.intersection(rights) and pairing.refresh_rights_once():
+		# Right after pairing the rights may not be here yet: fetched once, then checked again.
+		listed = set(pairing.engine_setting("rights", []) or [])
+	if not listed.intersection(rights):
 		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
 
 
