@@ -1,0 +1,22 @@
+"""Bench test: a payment's amount is read with the decimals Hadir says it used (currency_digits, owner 2026-12-31),
+never this site's own; a payment without it is refused before anything is read or written."""
+
+from frappe.tests.utils import FrappeTestCase
+
+from hadir_erpnext import money
+
+
+class TestCurrencyDigits(FrappeTestCase):
+	def test_missing_or_bad_digits_are_refused_first(self):
+		for bad in (None, "", "two", -1, 7):
+			with self.assertRaises(money.Refused) as e:
+				money.record_payment("ACC-SINV-NONE", 10000, currency="SAR", currency_digits=bad, external_ref="HADIR-T")
+			self.assertEqual(e.exception.code, "currency_digits_required")
+
+	def test_amounts_follow_the_given_digits(self):
+		self.assertEqual(money._from_minor(10000, 2), 100.0)  # SAR, IQD, LYD at 2
+		self.assertEqual(money._from_minor(100500, 3), 100.5)  # KWD
+		self.assertEqual(money._from_minor(100, 0), 100.0)  # JPY
+		self.assertEqual(money._minor(100.5, 3), 100500)
+		self.assertEqual(money._minor(100, 0), 100)
+		self.assertEqual(money.digits_of("3"), 3)

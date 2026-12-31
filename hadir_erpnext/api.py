@@ -496,6 +496,7 @@ def register_payment(
 	invoice: str,
 	amount_minor: int,
 	currency: str | None = None,
+	currency_digits: int | None = None,
 	payment_date: str | None = None,
 	external_ref: str | None = None,
 	allow_partial: int | bool = 1,
@@ -506,7 +507,8 @@ def register_payment(
 	"""E11 (bank payments) and E1: one Payment Entry on one submitted Sales Invoice, as the ERPNext twin of the Odoo
 	module's account.move.hadir_register_payment. external_ref must start HADIR-; the same one answers the same entry
 	(duplicate: true). Refusals: not_found, currency_mismatch, invalid_amount, period_closed, no_account, memo_not_hadir,
-	cancelled_before (the merchant cancelled the entry with this reference)."""
+	cancelled_before (the merchant cancelled the entry with this reference), currency_digits_required (the decimals Hadir used
+	for amount_minor are required, owner 2026-12-31); the answer echoes currency_digits."""
 	from . import money
 
 	_bot_with("order_mark_paid", "payment_record", "bank_payments")
@@ -518,6 +520,7 @@ def register_payment(
 		invoice=invoice,
 		amount_minor=int(amount_minor),
 		currency=currency,
+		currency_digits=currency_digits,
 		payment_date=payment_date,
 		external_ref=external_ref,
 		allow_partial=partial,

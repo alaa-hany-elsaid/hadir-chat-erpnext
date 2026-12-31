@@ -14,15 +14,21 @@ from frappe.utils.password import get_decrypted_password
 PROTOCOL = "2025-06-18"
 
 
-MINOR3 = ("KWD", "BHD", "OMR", "JOD", "TND")
+def currency_digits(currency):
+	"""This site's decimals for a currency (Currency.fraction_units: 100 → 2, 1000 → 3, 1 → 0), said beside every amount it
+	gives, so Hadir reads amount_minor with the same decimals (owner, 2026-12-31)."""
+	units = frappe.get_cached_value("Currency", currency, "fraction_units") if currency else None
+	try:
+		units = int(units or 0)
+	except (TypeError, ValueError):
+		units = 0
+	return max(0, len(str(units)) - 1) if units and str(units).strip("0") == "1" else 2
 
 
-def _m(amount, currency):
-	"""Integer minor units + ISO currency, as the contract says."""
-	return {
-		"amount_minor": round(flt(amount) * 10 ** (3 if currency in MINOR3 else 2)),
-		"currency": currency,
-	}
+def _m(amount, currency, digits=None):
+	"""Integer minor units + ISO currency + the decimals used, as the contract says."""
+	d = currency_digits(currency) if digits is None else digits
+	return {"amount_minor": round(flt(amount) * 10**d), "currency": currency, "currency_digits": d}
 
 
 def _user_from_token():
@@ -247,12 +253,8 @@ class ToolRefused(Exception):
 		self.code = code
 
 
-def _from_minor(amount_minor, currency):
-	return flt(amount_minor) / 10 ** (3 if currency in MINOR3 else 2)
-
-
-def _minor(amount, currency):
-	return round(flt(amount) * 10 ** (3 if currency in MINOR3 else 2))
+def _from_minor(amount_minor, digits):
+	return flt(amount_minor) / 10**digits
 
 
 def _note(doctype, name, a):
@@ -317,6 +319,7 @@ def record_payment(a):
 			a["invoice"],
 			a["amount_minor"],
 			currency=a.get("currency"),
+			currency_digits=a.get("currency_digits"),
 			payment_date=a.get("payment_date"),
 			external_ref=a.get("external_ref"),
 			allow_partial=a.get("allow_partial") is not False,
@@ -332,7 +335,9 @@ def record_payment(a):
 	return {
 		**out,
 		"payment_entry": out["payment_id"],
-		"amount": _m(_from_minor(out["amount_minor"], out["currency"]), out["currency"]),
+		"amount": _m(
+			_from_minor(out["amount_minor"], out["currency_digits"]), out["currency"], out["currency_digits"]
+		),
 	}
 
 
@@ -451,6 +456,7 @@ TOOLS = {
 				"invoice": S,
 				"amount_minor": I,
 				"currency": S,
+				"currency_digits": I,
 				"mode_of_payment": S,
 				"reference_no": S,
 				"reference_date": S,
@@ -460,7 +466,7 @@ TOOLS = {
 				"idempotency_key": S,
 				"note": S,
 			},
-			["invoice", "amount_minor", "currency", "idempotency_key"],
+			["invoice", "amount_minor", "currency", "currency_digits", "idempotency_key"],
 		),
 	),
 	"erpnext.create_customer": (

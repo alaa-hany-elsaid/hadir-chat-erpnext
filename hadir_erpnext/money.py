@@ -10,7 +10,6 @@ import frappe
 from frappe.utils import flt, getdate, nowdate
 
 HADIR_PREFIX = "HADIR-"
-MINOR3 = {"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"}
 
 
 class Refused(Exception):
@@ -20,16 +19,29 @@ class Refused(Exception):
 		self.message = message
 
 
-def _digits(currency):
-	return 3 if currency in MINOR3 else 2
+def digits_of(currency_digits):
+	"""The decimals Hadir used to make amount_minor (owner, 2026-12-31: amounts carry their decimals). Required: a payment
+	without it is refused, so an amount is never read with the wrong number of decimals."""
+	if currency_digits in (None, ""):
+		raise Refused(
+			"currency_digits_required",
+			"The payment must say how many decimals its amount has (currency_digits).",
+		)
+	try:
+		d = int(currency_digits)
+	except (TypeError, ValueError):
+		raise Refused("currency_digits_required", "currency_digits must be a whole number.") from None
+	if not 0 <= d <= 6:
+		raise Refused("currency_digits_required", "currency_digits must be between 0 and 6.")
+	return d
 
 
-def _minor(amount, currency):
-	return round(flt(amount) * 10 ** _digits(currency))
+def _minor(amount, digits):
+	return round(flt(amount) * 10**digits)
 
 
-def _from_minor(amount_minor, currency):
-	return flt(amount_minor) / 10 ** _digits(currency)
+def _from_minor(amount_minor, digits):
+	return flt(amount_minor) / 10**digits
 
 
 def _lock(doctype, name):
@@ -75,16 +87,17 @@ def _frozen(company, date):
 	return not (role and role in frappe.get_roles())
 
 
-def answer(pe, inv, duplicate):
+def answer(pe, inv, duplicate, digits):
 	inv.reload()
 	return {
 		"payment_id": pe.name,
 		"payment_name": pe.name,
 		"invoice": inv.name,
 		"invoice_id": inv.name,
-		"amount_minor": _minor(pe.paid_amount, inv.currency),
+		"amount_minor": _minor(pe.paid_amount, digits),
 		"currency": inv.currency,
-		"outstanding_minor": _minor(inv.outstanding_amount, inv.currency),
+		"currency_digits": digits,
+		"outstanding_minor": _minor(inv.outstanding_amount, digits),
 		"payment_state": inv.status,
 		"duplicate": duplicate,
 	}
@@ -94,6 +107,7 @@ def record_payment(
 	invoice,
 	amount_minor,
 	currency=None,
+	currency_digits=None,
 	payment_date=None,
 	external_ref=None,
 	allow_partial=True,
@@ -104,6 +118,7 @@ def record_payment(
 ):
 	from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
 
+	digits = digits_of(currency_digits)
 	if not invoice or not frappe.db.exists("Sales Invoice", invoice):
 		raise Refused("not_found", "No submitted customer invoice with that name.")
 	# The lock first, then every read: a call that waited for another sees that one's payment.
@@ -123,7 +138,7 @@ def record_payment(
 	if ref:
 		rows = _entries(ref)
 		if rows and rows[0][1] == 1:
-			return answer(frappe.get_doc("Payment Entry", rows[0][0]), inv, True)
+			return answer(frappe.get_doc("Payment Entry", rows[0][0]), inv, True, digits)
 		if rows and rows[0][1] == 2:
 			# The merchant cancelled our entry on purpose: never booked again under the same reference (an undo on
 			# Hadir's side makes the next try a new reference).
@@ -131,9 +146,9 @@ def record_payment(
 		for name, docstatus in rows:
 			if docstatus == 0:  # a draft a failed submit left: removed, then booked once below
 				frappe.delete_doc("Payment Entry", name, ignore_permissions=True)
-	amount = _from_minor(amount_minor, inv.currency)
+	amount = _from_minor(amount_minor, digits)
 	open_amount = flt(inv.outstanding_amount)
-	half = 10 ** -_digits(inv.currency) / 2
+	half = 10**-digits / 2
 	if amount <= 0 or amount > open_amount + half:
 		raise Refused("invalid_amount", "The amount must be above zero and at most the outstanding amount.")
 	if allow_partial is False and abs(amount - open_amount) > half:
@@ -185,7 +200,7 @@ def record_payment(
 		if "closed" in text or "frozen" in text:
 			raise Refused("period_closed", "That date is in a closed or frozen accounting period.") from None
 		raise
-	return answer(pe, inv, False)
+	return answer(pe, inv, False, digits)
 
 
 def cancel_payment(external_ref):
