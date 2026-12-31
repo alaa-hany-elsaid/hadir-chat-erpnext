@@ -80,6 +80,11 @@ class TestHadirRevoke(FrappeTestCase):
 			).insert(ignore_permissions=True)
 		secret = generate_keys(email)["api_secret"]
 		key = frappe.db.get_value("User", email, "api_key")
+		# TEMPORARY diagnostic (CI only): what the fresh site holds right after generate_keys.
+		print("S1DIAG frappe", frappe.__version__, "user_exists", bool(frappe.db.exists("User", email)),
+			"auth_rows", frappe.db.sql("select count(*) from `__Auth` where doctype='User' and name=%s and fieldname='api_secret'", email)[0][0],
+			"api_key_set", bool(key), "secret_len", len(secret), "session", frappe.session.user,
+			"enc_key", bool(frappe.conf.get("encryption_key")), "in_test", frappe.flags.in_test)
 		self.assertEqual(get_decrypted_password("User", email, "api_secret"), secret)
 
 		_revoke(email)
