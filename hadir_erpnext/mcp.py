@@ -33,8 +33,23 @@ def _user_from_token():
 	user = frappe.db.get_value("User", {"api_key": key, "enabled": 1}, "name")
 	if not user:
 		return None
+	return user if secret_matches(user, secret) else None
+
+
+def secret_matches(user, secret):
+	"""Whether `secret` is the user's API secret. Frappe 15.133+ and 16 keep it as a hash, checked with
+	check_api_secret; older Frappe kept it encrypted. A site upgraded since keeps old secrets encrypted
+	until its keys are made again, so both are tried."""
+	if not secret:
+		return False
+	try:
+		from frappe.utils.password import check_api_secret
+	except ImportError:
+		check_api_secret = None
+	if check_api_secret and check_api_secret(user, secret):
+		return True
 	stored = get_decrypted_password("User", user, "api_secret", raise_exception=False) or ""
-	return user if stored and hmac.compare_digest(stored, secret) else None
+	return bool(stored) and hmac.compare_digest(stored, secret)
 
 
 # ---------------------------------------------------------------- tools
