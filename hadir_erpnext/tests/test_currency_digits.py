@@ -28,3 +28,13 @@ class TestCurrencyDigits(FrappeTestCase):
 		if not company:
 			self.skipTest("no company on this site")
 		self.assertFalse(money._frozen(company[0], "2999-01-01"))
+
+	def test_the_payment_entry_hook_never_blocks_what_it_does_not_judge(self):
+		"""Frappe 16 reads a controller hook's None as a denial: the hook answers True («no objection») for every
+		permission type but the automation user's cancel."""
+		from hadir_erpnext import permissions
+
+		doc = frappe._dict(doctype="Payment Entry", reference_no="BANK-1")
+		for ptype in ("read", "create", "write", "submit"):
+			self.assertIs(permissions.payment_entry(doc, ptype, "Administrator"), True)
+		self.assertIs(permissions.payment_entry(doc, "cancel", "Administrator"), True)
