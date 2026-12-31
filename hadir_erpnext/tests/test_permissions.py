@@ -99,7 +99,12 @@ class TestHadirRevoke(FrappeTestCase):
 
 		check = getattr(frappe_auth, "validate_api_key_secret", None)
 		if check:
+			before = frappe.session.user
 			frappe.set_user("Guest")
-			with self.assertRaises(Exception):
-				check(key, secret)
-			self.assertEqual(frappe.session.user, "Guest")
+			try:
+				with self.assertRaises(Exception):
+					check(key, secret)
+				self.assertEqual(frappe.session.user, "Guest")
+			finally:
+				# The next test makes keys as the user it started with, never as Guest.
+				frappe.set_user(before)

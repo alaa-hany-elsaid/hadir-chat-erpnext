@@ -160,7 +160,7 @@ class PairedClient:
 	def get_signed_answer(self, path, opener=None, timeout=TIMEOUT):
 		"""A GET whose ANSWER Hadir signs (contract R9: website_config): `X-Hadir-Signature: sha256=<hex HMAC-SHA256(pairing
 		secret, raw body)>`. The answer is returned only when that signature is valid; anything else is a HadirError."""
-		url = f'{self.base}/{path.lstrip("/")}'
+		url = f"{self.base}/{path.lstrip('/')}"
 		parts = urllib.parse.urlsplit(url)
 		signed_path = parts.path + (("?" + parts.query) if parts.query else "")
 		ts = str(int(time.time()))

@@ -28,7 +28,7 @@ def log(line):
 def sign_in(base_url, login, api_key, api_secret):
 	"""Frappe token auth (`token api_key:api_secret`), on its own connection, like the engine."""
 	req = urllib.request.Request(
-		f'{base_url.rstrip("/")}/api/method/frappe.auth.get_logged_user',
+		f"{base_url.rstrip('/')}/api/method/frappe.auth.get_logged_user",
 		headers={"Authorization": f"token {api_key}:{api_secret}", "Accept": "application/json"},
 	)
 	with urllib.request.urlopen(req, timeout=15) as res:
@@ -118,7 +118,7 @@ class Engine(BaseHTTPRequestHandler):
 				ok = False
 				log(f"pair sign_in error {type(e).__name__}")
 			log(
-				f'pair sign_in {"ok" if ok else "refused"} tz={body.get("time_zone")} module_version={body.get("module_version")}'
+				f"pair sign_in {'ok' if ok else 'refused'} tz={body.get('time_zone')} module_version={body.get('module_version')}"
 			)
 			if not ok:
 				return self._answer(422, {"error_code": "credentials_refused"})
@@ -208,8 +208,8 @@ class Engine(BaseHTTPRequestHandler):
 		path = self.path.split("?", 1)[0]
 		rows = body.get("members") or []
 		log(
-			f'PUT {path} signed={bool(self.headers.get("X-Hadir-Pairing"))} members={len(rows)} '
-			f'match_by={sorted({r.get("match_by") for r in rows} - {None}) or "-"} has_email_key={any("email" in r for r in rows)}'
+			f"PUT {path} signed={bool(self.headers.get('X-Hadir-Pairing'))} members={len(rows)} "
+			f"match_by={sorted({r.get('match_by') for r in rows} - {None}) or '-'} has_email_key={any('email' in r for r in rows)}"
 		)
 		if path.endswith("/hadir/erpnext/members"):
 			return self._answer(

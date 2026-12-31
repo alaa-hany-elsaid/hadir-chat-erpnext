@@ -11,7 +11,9 @@ class TestCurrencyDigits(FrappeTestCase):
 	def test_missing_or_bad_digits_are_refused_first(self):
 		for bad in (None, "", "two", -1, 7):
 			with self.assertRaises(money.Refused) as e:
-				money.record_payment("ACC-SINV-NONE", 10000, currency="SAR", currency_digits=bad, external_ref="HADIR-T")
+				money.record_payment(
+					"ACC-SINV-NONE", 10000, currency="SAR", currency_digits=bad, external_ref="HADIR-T"
+				)
 			self.assertEqual(e.exception.code, "currency_digits_required")
 
 	def test_amounts_follow_the_given_digits(self):
@@ -64,5 +66,11 @@ class TestCurrencyDigits(FrappeTestCase):
 
 		with patch.object(frappe, "get_hooks", hooks), patch.object(frappe, "call", call):
 			for order in ([ours, "other_app.refuse"], ["other_app.refuse", ours]):
-				with patch.object(frappe, "get_hooks", lambda name=None, *a, _o=order, **k: {"Payment Entry": _o} if name == "has_permission" else real_hooks(name, *a, **k)):
+				with patch.object(
+					frappe,
+					"get_hooks",
+					lambda name=None, *a, _o=order, **k: {"Payment Entry": _o}
+					if name == "has_permission"
+					else real_hooks(name, *a, **k),
+				):
 					self.assertFalse(fp.has_controller_permissions(doc, "create", "Administrator"), order)
