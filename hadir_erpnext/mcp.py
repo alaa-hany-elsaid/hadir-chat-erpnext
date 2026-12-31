@@ -522,6 +522,7 @@ def _reserve(cache_key):
 	expires after ten minutes."""
 	cache = frappe.cache()
 	key = cache.make_key(cache_key)
+	# nosemgrep: frappe-cache-breaks-multitenancy -- make_key adds the site's prefix; set_value has no NX
 	if cache.set(key, PENDING.encode(), nx=True, ex=600):
 		return None
 	value = cache.get(key)
@@ -666,6 +667,7 @@ def handle():
 		text = json.dumps(result, ensure_ascii=False, default=str)
 		if cache_key:
 			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the tool's write is kept before its answer is remembered
+			# nosemgrep: frappe-cache-breaks-multitenancy -- the key goes through make_key (the site's prefix); the raw call pairs with _reserve's SET NX
 			frappe.cache().set(frappe.cache().make_key(cache_key), text.encode(), ex=24 * 3600)
 		return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 	return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})
