@@ -79,11 +79,18 @@ def _bank_account(company, currency):
 
 
 def _frozen(company, date):
-	"""«Accounts Frozen Till» (Accounts Settings) applies to everyone but the role it names."""
-	till = frappe.db.get_single_value("Accounts Settings", "acc_frozen_upto")
+	"""«Accounts Frozen Till» applies to everyone but the role it names. ERPNext 16 keeps both on the Company
+	(accounts_frozen_till_date, role_allowed_for_frozen_entries); 15 on Accounts Settings (acc_frozen_upto,
+	frozen_accounts_modifier). Found in the final round: reading the 15 field on 16 refused every payment."""
+	if frappe.get_meta("Company").has_field("accounts_frozen_till_date"):
+		till, role = frappe.db.get_value(
+			"Company", company, ["accounts_frozen_till_date", "role_allowed_for_frozen_entries"]
+		)
+	else:
+		till = frappe.db.get_single_value("Accounts Settings", "acc_frozen_upto")
+		role = frappe.db.get_single_value("Accounts Settings", "frozen_accounts_modifier")
 	if not till or getdate(date) > getdate(till):
 		return False
-	role = frappe.db.get_single_value("Accounts Settings", "frozen_accounts_modifier")
 	return not (role and role in frappe.get_roles())
 
 

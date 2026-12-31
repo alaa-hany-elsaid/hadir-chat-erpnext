@@ -1,6 +1,7 @@
 """Bench test: a payment's amount is read with the decimals Hadir says it used (currency_digits, owner 2026-12-31),
 never this site's own; a payment without it is refused before anything is read or written."""
 
+import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from hadir_erpnext import money
@@ -20,3 +21,10 @@ class TestCurrencyDigits(FrappeTestCase):
 		self.assertEqual(money._minor(100.5, 3), 100500)
 		self.assertEqual(money._minor(100, 0), 100)
 		self.assertEqual(money.digits_of("3"), 3)
+
+	def test_the_frozen_period_is_read_on_this_version(self):
+		"""ERPNext 16 moved «Accounts Frozen Till» to the Company; reading the 15 field there refused every payment."""
+		company = frappe.get_all("Company", pluck="name", limit=1)
+		if not company:
+			self.skipTest("no company on this site")
+		self.assertFalse(money._frozen(company[0], "2999-01-01"))
