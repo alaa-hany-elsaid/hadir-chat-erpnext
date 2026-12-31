@@ -354,7 +354,7 @@ def _commit_for_hadir():
 	"""Commit before Hadir calls back into this site: Hadir signs in with the keys this request made,
 	from its own request, which cannot see an open transaction. Never inside Frappe's test runner."""
 	if not frappe.flags.in_test:
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-manual-commit -- Hadir calls back with the keys just made
 
 
 def _bot_user():
@@ -611,7 +611,7 @@ def read_member_states():
 				1 if row.get("pending_admin_confirmation") else 0,
 				update_modified=False,
 			)
-	frappe.db.set_value("Hadir Settings", None, "members_synced_at", frappe.utils.now_datetime().isoformat())
+	frappe.db.set_single_value("Hadir Settings", "members_synced_at", frappe.utils.now_datetime().isoformat())
 
 
 # ---------------------------------------------------------------- website chat (owner item 5, contract R9)
@@ -717,9 +717,8 @@ def apply_widget_recommended(values):
 		or s.widget_recommended_applied
 	):
 		return
-	frappe.db.set_value(
+	frappe.db.set_single_value(
 		"Hadir Settings",
-		None,
 		{
 			"widget_enabled": 1,
 			"widget_recommended_applied": 1,
@@ -733,8 +732,8 @@ def store_engine_settings(values):
 	import json
 
 	if isinstance(values, dict):
-		frappe.db.set_value(
-			"Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
+		frappe.db.set_single_value(
+			"Hadir Settings", "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
 		)
 
 
@@ -747,8 +746,8 @@ def _store_rights(rights):
 	except ValueError:
 		values = {}
 	values["rights"] = sorted(set(rights))
-	frappe.db.set_value(
-		"Hadir Settings", None, "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
+	frappe.db.set_single_value(
+		"Hadir Settings", "engine_settings", json.dumps(values, ensure_ascii=False, sort_keys=True)
 	)
 	apply_automation_rights(values["rights"])
 
@@ -1148,7 +1147,7 @@ def import_customers_job(start=0, size=200):
 		page_length=size,
 	)
 	send_customers(names)
-	frappe.db.commit()
+	frappe.db.commit()  # nosemgrep: frappe-manual-commit -- a long import keeps each sent page
 	if len(names) == size:
 		frappe.enqueue(
 			"hadir_erpnext.pairing.import_customers_job", queue="long", start=start + size, size=size

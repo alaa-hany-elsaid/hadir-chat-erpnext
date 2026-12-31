@@ -33,7 +33,8 @@ def _from_minor(amount_minor, currency):
 
 
 def _lock(doctype, name):
-	frappe.db.sql(f"select name from `tab{doctype}` where name = %s for update", name)
+	"""A locking read of one row (SELECT ... FOR UPDATE), through Frappe's own query builder."""
+	frappe.db.get_value(doctype, name, "name", for_update=True)
 
 
 def _entries(external_ref):

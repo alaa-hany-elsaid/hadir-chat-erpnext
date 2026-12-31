@@ -20,7 +20,8 @@ LOG = None
 
 
 def log(line):
-	with open(LOG, "a", encoding="utf-8") as fh:
+	# The test tool's own log path, from its command line.
+	with open(LOG, "a", encoding="utf-8") as fh:  # nosemgrep
 		fh.write(line + "\n")
 
 

@@ -609,7 +609,7 @@ def handle():
 			)
 		text = json.dumps(result, ensure_ascii=False, default=str)
 		if cache_key:
-			frappe.db.commit()  # the tool's write is kept before its answer is remembered
+			frappe.db.commit()  # nosemgrep: frappe-manual-commit -- the tool's write is kept before its answer is remembered
 			frappe.cache().set_value(cache_key, text, expires_in_sec=24 * 3600)
 		return _reply({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": text}]}})
 	return _reply({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "method not found"}})
