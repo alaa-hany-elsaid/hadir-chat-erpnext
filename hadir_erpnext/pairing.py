@@ -449,6 +449,9 @@ def do_pair(code):
 			"credentials_refused": _("Hadir Chat could not sign in with the keys this app made."),
 		}
 		frappe.throw(messages.get(e.code, _("Hadir Chat refused the pairing: {0}").format(str(e))))
+	# Read again: while pairing, Hadir calls back into this site (settings, team) and saves these settings, so the copy
+	# read before the call is stale; saving it would fail (TimestampMismatchError, found on ERPNext 16 with a real engine).
+	s = settings()
 	s.engine_url, s.pairing_id, s.events_url, s.paired, s.pairing_code = (
 		base,
 		answer.get("pairing_id"),
