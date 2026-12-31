@@ -384,7 +384,7 @@ def update_order_address(sales_order: str, address: str) -> dict:
 	and only to an Address linked to the order's own customer."""
 	from frappe.contacts.doctype.address.address import get_address_display
 
-	if frappe.session.user != pairing.BOT_USER or "order_address_edit" not in (pairing.engine_setting("rights", []) or []):
+	if not pairing.is_bot(frappe.session.user) or "order_address_edit" not in (pairing.engine_setting("rights", []) or []):
 		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
 	so = frappe.get_doc("Sales Order", sales_order)
 	so.check_permission("read")
@@ -409,7 +409,7 @@ def update_order_address(sales_order: str, address: str) -> dict:
 
 def _bot_with(*rights):
 	listed = set(pairing.engine_setting("rights", []) or [])
-	if frappe.session.user != pairing.BOT_USER or not listed.intersection(rights):
+	if not pairing.is_bot(frappe.session.user) or not listed.intersection(rights):
 		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
 
 

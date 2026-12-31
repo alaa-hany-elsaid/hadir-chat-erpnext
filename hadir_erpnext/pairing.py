@@ -108,9 +108,33 @@ RETRY_KEY = "hadir_contact_retry"
 ROTATE_DAYS = 90
 MEMBERS_PER_CALL = 500
 EVENTS_PER_CALL = 100
-AI_USER = "hadir.ai@hadir.invalid"
-BOT_USER = "hadir.bot@hadir.invalid"
-SKIP_USERS = {"Administrator", "Guest", AI_USER, BOT_USER}
+# The app's two technical users. Frappe 16 refuses a reserved domain such as .invalid as an email address (and the
+# user's name is its email), so new sites get an address on Hadir's own domain that receives no mail. A site paired
+# before keeps its user under the old name: renaming it would break its keys and links.
+AI_USER = "hadir.ai@users.noreply.hadir.chat"
+BOT_USER = "hadir.bot@users.noreply.hadir.chat"
+LEGACY_AI_USER = "hadir.ai@hadir.invalid"
+LEGACY_BOT_USER = "hadir.bot@hadir.invalid"
+AI_USERS = (AI_USER, LEGACY_AI_USER)
+BOT_USERS = (BOT_USER, LEGACY_BOT_USER)
+SKIP_USERS = {"Administrator", "Guest", *AI_USERS, *BOT_USERS}
+
+
+def _user_name(new, legacy):
+	"""The technical user's name on this site: the one it already has, else the new address."""
+	return legacy if frappe.db.exists("User", legacy) else new
+
+
+def ai_user_name():
+	return _user_name(AI_USER, LEGACY_AI_USER)
+
+
+def bot_user_name():
+	return _user_name(BOT_USER, LEGACY_BOT_USER)
+
+
+def is_bot(user):
+	return user in BOT_USERS
 EVENT_DOCTYPES = [
 	"Sales Order",
 	"Delivery Note",
@@ -303,7 +327,7 @@ def _technical_user(email, first_name, roles, role_key):
 
 
 def _ai_user():
-	return _technical_user(AI_USER, "حاضر AI", [AI_ROLE], "ai")
+	return _technical_user(ai_user_name(), "حاضر AI", [AI_ROLE], "ai")
 
 
 def _safe(e):
@@ -321,7 +345,7 @@ def _commit_for_hadir():
 
 
 def _bot_user():
-	return _technical_user(BOT_USER, "Hadir Chat", [AUTOMATION_ROLE], "automation")
+	return _technical_user(bot_user_name(), "Hadir Chat", [AUTOMATION_ROLE], "automation")
 
 
 def _made_by_app(user):
@@ -443,7 +467,7 @@ def do_pair(code):
 
 def _share_key_owners():
 	members = frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user")
-	return sorted(set(members) | {AI_USER, BOT_USER})
+	return sorted(set(members) | {ai_user_name(), bot_user_name()})
 
 
 def delete_share_keys():
@@ -481,7 +505,7 @@ def _forget_pairing():
 	# (the app made those only after the employee opted in, and never over a key it did not make).
 	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
 		_revoke(user)
-	for user in (AI_USER, BOT_USER):
+	for user in (*AI_USERS, *BOT_USERS):
 		if frappe.db.exists("User", user):
 			_revoke(user)
 			frappe.db.set_value("User", user, "enabled", 0)
@@ -1057,7 +1081,7 @@ def before_uninstall():
 	"""Uninstall: every secret the app made is cleared and its users switched off."""
 	for user in frappe.get_all("Hadir Member Key", filters={"made_by_app": 1}, pluck="user"):
 		_revoke(user)
-	for user in (AI_USER, BOT_USER):
+	for user in (*AI_USERS, *BOT_USERS):
 		if frappe.db.exists("User", user):
 			_revoke(user)
 			frappe.db.set_value("User", user, "enabled", 0)
