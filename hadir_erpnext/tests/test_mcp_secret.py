@@ -13,7 +13,13 @@ class TestMcpSecret(FrappeTestCase):
 		email = "hadir-test-mcp@example.com"
 		if not frappe.db.exists("User", email):
 			frappe.get_doc(
-				{"doctype": "User", "email": email, "first_name": "Mcp", "send_welcome_email": 0, "roles": [{"role": "Sales User"}]}
+				{
+					"doctype": "User",
+					"email": email,
+					"first_name": "Mcp",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Sales User"}],
+				}
 			).insert(ignore_permissions=True)
 		secret = generate_keys(email)["api_secret"]
 		self.assertTrue(secret_matches(email, secret))
