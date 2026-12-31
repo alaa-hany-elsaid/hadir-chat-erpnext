@@ -538,3 +538,62 @@ def cancel_payment(external_ref: str) -> dict:
 
 	_bot_with("payment_cancel_own")
 	return _money_call(money.cancel_payment, external_ref=external_ref)
+
+
+IMAGE_SIZES = (128, 256, 512, 1024)
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def product_image(item: str, size: int = 512) -> dict:
+	"""A product's image for Hadir (owner, 2026-12-31, agreed with Session 4): products not published on a website can
+	still go to a customer as a card, and Hadir needs their picture. Only the image of an enabled sales item: never a
+	price list rate for buying, a valuation or a cost. {mimetype, data (base64), write_date} or
+	{error: not_found | not_for_sale | no_image}. Hadir's own users only (the read-only AI user or the automation user)."""
+	from . import pairing
+
+	user = frappe.session.user
+	if user not in pairing.AI_USERS and not pairing.is_bot(user):
+		frappe.throw(_("Only Hadir Chat may ask for this."), frappe.PermissionError)
+	if not item or not frappe.db.exists("Item", item):
+		return {"error": "not_found"}
+	row = frappe.db.get_value("Item", item, ["disabled", "is_sales_item", "image", "modified"], as_dict=True)
+	if row.disabled or not row.is_sales_item:
+		return {"error": "not_for_sale"}
+	if not row.image:
+		return {"error": "no_image"}
+	file_name = frappe.db.get_value("File", {"file_url": row.image}, "name")
+	if not file_name:
+		return {"error": "no_image"}
+	try:
+		content = frappe.get_doc("File", file_name).get_content()
+	except Exception:
+		return {"error": "no_image"}
+	if isinstance(content, str):
+		content = content.encode()
+	return _image_answer(content, int(size or 512), row.modified)
+
+
+def _image_answer(content, size, modified):
+	import base64
+	import io
+
+	from PIL import Image
+
+	size = max((s for s in IMAGE_SIZES if s <= size), default=128)
+	try:
+		img = Image.open(io.BytesIO(content))
+		img.load()
+	except Exception:
+		return {"error": "no_image"}
+	if max(img.size) > size:
+		img.thumbnail((size, size))
+	fmt = "PNG" if img.mode in ("RGBA", "LA", "P") else "JPEG"
+	if fmt == "JPEG" and img.mode != "RGB":
+		img = img.convert("RGB")
+	buf = io.BytesIO()
+	img.save(buf, format=fmt, optimize=True, **({"quality": 85} if fmt == "JPEG" else {}))
+	return {
+		"mimetype": "image/png" if fmt == "PNG" else "image/jpeg",
+		"data": base64.b64encode(buf.getvalue()).decode(),
+		"write_date": modified.isoformat() if hasattr(modified, "isoformat") else str(modified),
+	}
