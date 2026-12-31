@@ -1,4 +1,6 @@
-# Hadir Chat for ERPNext
+# Hadir Chat – Omnichannel Inbox & AI Sales for ERPNext
+
+> حاضر شات: كل قنواتك في صندوق واحد، من واتساب وإنستغرام وماسنجر وتليجرام لمحادثة الموقع، ومعاها حاضر AI بيرد ويبيع ويحصّل من داخل ERPNext
 
 A Frappe app (MIT) that connects ERPNext to [Hadir Chat](https://hadir.chat): your customers' WhatsApp, Instagram, Messenger and live-chat conversations in one inbox, with their ERPNext orders, invoices and contacts beside each conversation.
 
@@ -12,27 +14,35 @@ bench --site your-site install-app hadir_erpnext
 bench --site your-site migrate
 ```
 
-Installing adds the «Hadir AI Read» and «Hadir Send WhatsApp» roles. It does not change any standard role's permissions.
+Installing does not change any standard role's permissions.
 
 ## Connect
 
-1. In Hadir Chat, open Settings → Integrations → ERPNext and copy the pairing code (`HEP-…`).
-2. In ERPNext, open **Hadir Settings**, paste the code and press **Pair**. Only a System Manager can pair.
-3. Each employee who wants to work from Hadir Chat with their own ERPNext access turns on «Use Hadir Chat with my ERPNext access» on their own user.
+1. In Hadir Chat, open Settings → Integrations → ERPNext and copy the code.
+2. In ERPNext, open **Hadir Settings**, paste the code and press **Connect**. Only a System Manager can connect.
 
-To disconnect, press **Disconnect** in Hadir Settings: every key the app made is revoked at once, even if Hadir Chat cannot be reached. Uninstalling the app does the same.
+That is all. Your customers, orders, invoices and team connect by themselves, and new and changed customers are sent to Hadir Chat. What your team may see or do from Hadir Chat is set in Hadir Chat.
 
-## What it does
+To disconnect, open **Advanced → Disconnect** in Hadir Settings: everything the app made for Hadir Chat is removed at once, even if Hadir Chat cannot be reached. Uninstalling the app does the same.
 
-- Sends new and changed customers to Hadir Chat (optional), and shows each conversation's sales orders, deliveries and invoices to your team.
-- Lets your team, and «حاضر AI» when you allow it, read customers, items, stock, orders and invoices through your own ERPNext permissions, and create quotations, leads and comments.
-- A **WhatsApp** button on customers, quotations, sales orders and invoices sends a message or an approved template through Hadir Chat (needs the «Hadir Send WhatsApp» role).
+## Hadir chat on your website
+
+Hadir Settings has one switch: **Show Hadir chat on my website**. When it is on, your website visitors chat with your team in Hadir Chat, and the sales popup («إشعار المبيعات») shows with it when it is on in Hadir Chat. It is off until you turn it on, or until you press «تشغيل الموصى به» in Hadir Chat.
+
+Signed-in website customers are recognised by Hadir Chat; nothing secret reaches the page. Under **Advanced** you can limit the chat to some pages, keep it off some pages, or hide it on phones. If you have several website channels in Hadir Chat, you choose one; with one, it is used by itself.
+
+## Inside ERPNext
+
+- **Hadir conversations** on the customer, quotation, sales order and sales invoice: the customer's conversations in Hadir Chat, both ways, and a reply or a private note from ERPNext.
+- **WhatsApp** on the customer, quotation, sales order, sales invoice, delivery note, payment entry, lead and POS invoice: choose a channel and an approved template, and attach the document's PDF. Hadir Chat uses the customer's open conversation or opens one, and takes the phone from the document's own contact.
+- **Link to accept** on an open quotation and **Payment link** on an unpaid sales invoice: a link made by Hadir Chat that works once and stops working if the document changes. Send it with the WhatsApp button.
 
 ## Security
 
-- The app talks only to `https://app.hadir.chat`. A test address can be set only in `site_config.json` (`hadir_chat_engine_url`).
-- Pairing, disconnecting and linking employees are POST only and for System Managers.
-- No employee gets a key unless they turn on the option themselves; a key another tool uses is never replaced; revoking removes the secret from Frappe's own password store.
+- The app talks only to `https://app.hadir.chat`. A test address can be set only in `site_config.json` (`hadir_chat_engine_url`), and then it is really used.
+- Connecting and disconnecting are POST only and for System Managers.
+- Anyone who manages the ERPNext server can read and answer your Hadir Chat conversations through it; replies sent from ERPNext show in Hadir Chat as «عبر ERPNext» with the employee's name.
+- Private addresses are never sent to Hadir Chat, and the app's logs never hold customer names, phones, emails or amounts.
 - Saving in ERPNext never waits for Hadir Chat: customers and updates are sent after saving and retried.
 
 ## Support
@@ -43,9 +53,9 @@ To disconnect, press **Disconnect** in Hadir Settings: every key the app made is
 
 # حاضر شات لـ ERPNext
 
-تطبيق Frappe (رخصة MIT) يربط ERPNext بـ [حاضر شات](https://hadir.chat): محادثات عملائك في واتساب وإنستغرام وماسنجر والدردشة المباشرة في صندوق وارد واحد، ومعها طلباتهم وفواتيرهم وجهات اتصالهم من ERPNext بجانب كل محادثة.
+تطبيق Frappe (رخصة MIT) يربط ERPNext بـ [حاضر شات](https://hadir.chat): محادثات عملائك في واتساب وإنستغرام وماسنجر والمحادثة المباشرة في صندوق واحد، ومعها طلباتهم وفواتيرهم وجهات اتصالهم في ERPNext بجانب كل محادثة.
 
-- **الإصدارات المدعومة:** ERPNext 15 و16، فرع لكل إصدار. هذا الفرع (`version-16`) لـ **ERPNext 16**.
+- **الإصدارات المدعومة:** ERPNext 15 و16، لكل إصدار فرع. هذا الفرع (`version-16`) لـ **ERPNext 16**.
 
 ## التثبيت
 
@@ -55,28 +65,36 @@ bench --site your-site install-app hadir_erpnext
 bench --site your-site migrate
 ```
 
-يضيف التثبيت دوري «Hadir AI Read» و«Hadir Send WhatsApp»، ولا يغيّر صلاحيات أي دور قياسي.
+التثبيت لا يغيّر صلاحيات أي دور قياسي.
 
 ## الربط
 
-1. في حاضر شات افتح الإعدادات ← التكاملات ← ERPNext وانسخ رمز الربط (`HEP-…`).
-2. في ERPNext افتح **Hadir Settings** والصق الرمز واضغط **Pair**. الربط لمدير النظام فقط.
-3. كل موظف يريد العمل من حاضر شات بصلاحياته في ERPNext يفعّل «Use Hadir Chat with my ERPNext access» على مستخدمه.
+1. في حاضر شات افتح الإعدادات ← التكاملات ← ERPNext وانسخ الرمز.
+2. في ERPNext افتح **Hadir Settings**، والصق الرمز، واضغط **اربط**. الربط لمدير النظام فقط.
 
-لإلغاء الربط اضغط **Disconnect** في Hadir Settings: تُلغى فورًا كل المفاتيح التي أنشأها التطبيق حتى لو تعذّر الوصول إلى حاضر شات. وحذف التطبيق يفعل الشيء نفسه.
+هذا كل شيء. يتصل عملاؤك وطلباتك وفواتيرك وفريقك تلقائيًا، ويُرسَل العملاء الجدد والمعدَّلون إلى حاضر شات. وما يستطيع فريقك رؤيته أو فعله من حاضر شات يُضبط في حاضر شات.
 
-## ماذا يفعل
+للفصل افتح **متقدم ← افصل** في Hadir Settings: يُحذف كل ما أنشأه التطبيق لحاضر شات فورًا، حتى لو تعذّر الوصول إلى حاضر شات. وإزالة التطبيق تفعل الشيء نفسه.
 
-- يرسل العملاء الجدد والمعدّلين إلى حاضر شات (اختياري)، ويعرض لفريقك أوامر البيع والشحنات والفواتير في كل محادثة.
-- يتيح لفريقك، ولـ «حاضر AI» إن سمحت، قراءة العملاء والأصناف والمخزون والطلبات والفواتير بصلاحياتك في ERPNext، وإنشاء عروض الأسعار والعملاء المحتملين والتعليقات.
-- زر **WhatsApp** على العملاء وعروض الأسعار وأوامر البيع والفواتير يرسل رسالة أو قالبًا معتمدًا عبر حاضر شات (يحتاج دور «Hadir Send WhatsApp»).
+## محادثة حاضر في موقعك
+
+في Hadir Settings مفتاح واحد: **أظهر محادثة حاضر في موقعي**. عند تشغيله يتحدث زوار موقعك مع فريقك في حاضر شات، ويظهر معها «إشعار المبيعات» إذا كان مفعّلًا في حاضر شات. يبقى متوقفًا حتى تشغّله، أو حتى تضغط «تشغيل الموصى به» في حاضر شات.
+
+يتعرّف حاضر شات على عملاء الموقع المسجّلين دون أن يصل أي سر إلى الصفحة. ومن **متقدم** تستطيع حصر المحادثة في صفحات معينة، أو إخفاءها من صفحات، أو إخفاءها على الجوال. وإذا كان لديك أكثر من قناة موقع في حاضر شات تختار واحدة؛ ومع قناة واحدة تُستخدم تلقائيًا.
+
+## داخل ERPNext
+
+- **محادثات حاضر** على العميل وعرض السعر وأمر البيع وفاتورة المبيعات: محادثات العميل في حاضر شات في الاتجاهين، والرد أو ملاحظة خاصة من ERPNext.
+- **واتساب** على العميل وعرض السعر وأمر البيع وفاتورة المبيعات وإشعار التسليم وقيد الدفع والعميل المحتمل وفاتورة نقطة البيع: اختر قناة وقالبًا معتمدًا، وأرفق ملف المستند. يستخدم حاضر شات محادثة العميل المفتوحة أو يفتح واحدة، ويأخذ الرقم من جهة اتصال المستند نفسها.
+- **رابط القبول** على عرض سعر مفتوح و**رابط الدفع** على فاتورة غير مدفوعة: رابط يُنشئه حاضر شات يعمل مرة واحدة ويتوقف إذا تغيّر المستند. أرسله بزر واتساب.
 
 ## الأمان
 
-- يتصل التطبيق بـ `https://app.hadir.chat` فقط، ولا يُضبط عنوان تجريبي إلا في `site_config.json` (`hadir_chat_engine_url`).
-- الربط وإلغاؤه وربط الموظفين بطلبات POST فقط ولمدير النظام.
-- لا يحصل موظف على مفتاح إلا إذا فعّل الخيار بنفسه، ولا يُستبدل مفتاح تستخدمه أداة أخرى، والإلغاء يحذف السر من مخزن كلمات المرور في Frappe نفسه.
-- الحفظ في ERPNext لا ينتظر حاضر شات أبدًا: تُرسل البيانات بعد الحفظ ويُعاد المحاولة.
+- يتصل التطبيق بـ `https://app.hadir.chat` فقط. ويُضبط عنوان الاختبار في `site_config.json` فقط (`hadir_chat_engine_url`)، وعندها يُستخدم فعلًا.
+- الربط والفصل بطلبات POST فقط ولمدير النظام.
+- من يدير خادم ERPNext يستطيع قراءة محادثاتك في حاضر شات والرد عليها من خلاله، وتظهر الردود المرسلة من ERPNext في حاضر شات بعبارة «عبر ERPNext» مع اسم الموظف.
+- لا تُرسل العناوين الخاصة إلى حاضر شات أبدًا، ولا تحتوي سجلات التطبيق على أسماء العملاء أو أرقامهم أو بريدهم أو المبالغ.
+- الحفظ في ERPNext لا ينتظر حاضر شات: يُرسَل العملاء والتحديثات بعد الحفظ مع إعادة المحاولة.
 
 ## الدعم
 

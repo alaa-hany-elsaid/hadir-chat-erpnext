@@ -6,7 +6,12 @@ from hadir_erpnext.hadir_client import HadirClient, HadirError
 
 
 class HadirSettings(Document):
-	pass
+	def validate(self):
+		# An administrator who flips the website chat by hand decides from then on: Hadir's recommended button
+		# (widget_recommended) never changes it again.
+		if self.has_value_changed("widget_enabled") and not self.is_new():
+			self.widget_set_by_hand = 1
+			self.widget_note = None
 
 
 @frappe.whitelist()

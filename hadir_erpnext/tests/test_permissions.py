@@ -65,6 +65,7 @@ class TestHadirRevoke(FrappeTestCase):
 		from frappe.core.doctype.user.user import generate_keys
 		from frappe.utils.password import get_decrypted_password
 
+		from hadir_erpnext.mcp import secret_matches
 		from hadir_erpnext.pairing import _revoke
 
 		email = "hadir-test-revoke@example.com"
@@ -80,11 +81,17 @@ class TestHadirRevoke(FrappeTestCase):
 			).insert(ignore_permissions=True)
 		secret = generate_keys(email)["api_secret"]
 		key = frappe.db.get_value("User", email, "api_key")
-		self.assertEqual(get_decrypted_password("User", email, "api_secret"), secret)
+		# The pair works before revoking (Frappe 15.133+ / 16 keep the secret as a hash, older Frappe encrypted).
+		self.assertTrue(secret_matches(email, secret))
 
 		_revoke(email)
 
 		self.assertIsNone(get_decrypted_password("User", email, "api_secret", raise_exception=False))
+		self.assertFalse(secret_matches(email, secret))
+		left = frappe.db.sql(
+			"select count(*) from `__Auth` where doctype='User' and name=%s and fieldname='api_secret'", email
+		)
+		self.assertEqual(left[0][0], 0)
 		self.assertFalse(frappe.db.get_value("User", email, "api_key"))
 		self.assertFalse(frappe.db.get_value("User", {"api_key": key}, "name"))
 		# Frappe's own token check refuses the old pair.
