@@ -1,3 +1,3 @@
-WhatsApp and Instagram chats with each customer's ERPNext orders beside them
+WhatsApp, Instagram and website chats with each customer's ERPNext orders
 
-محادثات واتساب وإنستغرام ومعها طلبات كل عميل من ERPNext بجانبها
+محادثات واتساب وإنستغرام والموقع ومعها طلبات كل عميل من ERPNext

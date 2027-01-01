@@ -1,0 +1,21 @@
+/* Hadir Chat settings: web paths, keys and the channel number are left-to-right
+   text, also in an Arabic (right-to-left) desk, so "/shop" never shows as "shop/". */
+body[data-route="Form/Hadir Settings"] [data-fieldname="widget_include"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="widget_exclude"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="api_key"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="signing_secret"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="inbox_id"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="base_url"] input,
+body[data-route="Form/Hadir Settings"] [data-fieldname="pairing_code"] input {
+	direction: ltr;
+	text-align: left;
+}
+
+/* The WhatsApp dialog's recipient number: left-to-right inside, kept at the start of an Arabic line. */
+.modal [data-fieldname="to_phone"] input,
+.modal [data-fieldname="to_phone"] .control-value {
+	direction: ltr;
+	text-align: right;
+	unicode-bidi: isolate;
+}
+html:not([dir="rtl"]) .modal [data-fieldname="to_phone"] .control-value { text-align: left; }

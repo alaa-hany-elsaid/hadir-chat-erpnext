@@ -5,6 +5,7 @@ import hmac
 import importlib.util
 import pathlib
 import unittest
+import urllib.parse
 
 spec = importlib.util.spec_from_file_location(
 	"hadir_client", pathlib.Path(__file__).parent.parent / "hadir_erpnext/hadir_client.py"
@@ -59,7 +60,7 @@ class ClientTest(unittest.TestCase):
 		ts = req.get_header("X-hadir-timestamp")
 		expected = hc.sign("s3cret", ts, "POST", "/api/v1/hadir/messaging/messages", body)
 		self.assertEqual(req.get_header("X-hadir-signature"), expected)
-		self.assertEqual(req.get_header("User-agent"), "hadir-erpnext/0.2.1")
+		self.assertEqual(req.get_header("User-agent"), "hadir-erpnext/0.3.0")
 		self.assertIn("Idempotency-key", dict(req.header_items()))
 		self.assertEqual(answer, {"message": {"id": 1}})
 		self.assertNotIn("conversation_id", body)
@@ -150,6 +151,54 @@ class SecurityTest(unittest.TestCase):
 		for bad in ("https://evil.example", "http://app.hadir.chat", "https://app.hadir.chat.evil.example"):
 			with self.assertRaises(hc.HadirError):
 				hc.hadir_base(bad)
+
+	def test_without_a_test_address_only_app_hadir_chat_is_called(self):
+		calls = []
+
+		def transport(method, url, headers, body):
+			calls.append(url)
+			return 200, "{}"
+
+		hc.pair(hc.hadir_base(None, None), {"code": "HEP-TEST0000"}, transport=transport)
+		hc.pair(hc.hadir_base(None, ""), {"code": "HEP-TEST0000"}, transport=transport)
+		self.assertEqual(
+			[urllib.parse.urlsplit(u).netloc for u in calls], ["app.hadir.chat", "app.hadir.chat"]
+		)
+
+	def test_the_configured_test_address_is_really_used(self):
+		calls = []
+
+		def transport(method, url, headers, body):
+			calls.append(url)
+			return 200, "{}"
+
+		hc.pair(
+			hc.hadir_base(None, "https://staging.hadir.test/"), {"code": "HEP-TEST0000"}, transport=transport
+		)
+		self.assertEqual(calls, ["https://staging.hadir.test/api/v1/hadir/erpnext/pair"])
+		self.assertEqual(
+			hc.hadir_base(None, "https://staging.hadir.test", "/api/v1/hadir"),
+			"https://staging.hadir.test/api/v1/hadir",
+		)
+		with self.assertRaises(hc.HadirError):
+			hc.hadir_base(None, "http://staging.hadir.test")
+
+	def test_a_signed_answer_is_used_only_when_its_signature_is_valid(self):
+		client = hc.PairedClient("https://staging.hadir.test", "hep_test", "hes_secret_for_tests")
+		body = b'{"ttl":300,"widget":null}'
+		good = "sha256=" + hmac.new(b"hes_secret_for_tests", body, hashlib.sha256).hexdigest()
+		self.assertEqual(
+			client.get_signed_answer(
+				"/api/v1/hadir/erpnext/website_config", opener=lambda u, h, t: (200, body, good)
+			)["ttl"],
+			300,
+		)
+		for bad in ("", "sha256=" + "0" * 64):
+			with self.assertRaises(hc.HadirError) as caught:
+				client.get_signed_answer(
+					"/api/v1/hadir/erpnext/website_config", opener=lambda u, h, t, b=bad: (200, body, b)
+				)
+			self.assertEqual(caught.exception.code, "answer_unsigned")
 
 	def test_an_unreachable_hadir_is_a_hadir_error(self):
 		with self.assertRaises(hc.HadirError) as caught:
