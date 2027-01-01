@@ -458,3 +458,108 @@ msgstr "معرّف الموقع"
 #: hadir_erpnext/hadir_erpnext/doctype/hadir_settings/hadir_settings.js
 msgid "No longer connected to Hadir Chat — connect again."
 msgstr "لم يعد متصلاً بحاضر — اربط من جديد"
+
+msgid "The conversation is open: you can write a normal message"
+msgstr "المحادثة مفتوحة، تقدر تكتب رسالة عادية"
+
+msgid "Open for a staff reply up to 7 days after the customer's last message"
+msgstr "متاح لرد موظف حتى 7 أيام من آخر رسالة للعميل"
+
+msgid "Goes by email"
+msgstr "يوصل بالبريد الإلكتروني"
+
+msgid "Goes by SMS (charged to your account)"
+msgstr "يوصل برسالة SMS (تُحسب على حسابك)"
+
+msgid "Over 24 hours since the customer's last message: choose an approved template"
+msgstr "مرّ أكثر من 24 ساعة على آخر رسالة من العميل: اختر قالباً معتمداً"
+
+msgid "Over 24 hours since the customer's last Messenger message: you can send once they write again"
+msgstr "مرّ أكثر من 24 ساعة على آخر رسالة من العميل على ماسنجر، ولا يمكن الإرسال حتى يكتب العميل"
+
+msgid "Over 24 hours since the customer's last Instagram message: you can send once they write again"
+msgstr "مرّ أكثر من 24 ساعة على آخر رسالة من العميل على إنستجرام، ولا يمكن الإرسال حتى يكتب العميل"
+
+msgid "The customer has not started a Telegram chat with you"
+msgstr "العميل لم يبدأ محادثة معك على تيليجرام"
+
+msgid "The customer has never written to you on this channel"
+msgstr "العميل لم يتواصل معك على هذه القناة من قبل"
+
+msgid "The record has no valid mobile number for this customer"
+msgstr "لا يوجد رقم جوال صحيح لهذا العميل في السجل"
+
+msgid "The record has no email address for this customer"
+msgstr "لا يوجد بريد إلكتروني لهذا العميل في السجل"
+
+msgid "The customer asked to stop messages on this channel"
+msgstr "العميل طلب إيقاف الرسائل على هذه القناة"
+
+msgid "The customer is blocked in Hadir"
+msgstr "العميل محظور في حاضر"
+
+msgid "This number has no approved WhatsApp template"
+msgstr "لا يوجد قالب واتساب معتمد على هذا الرقم"
+
+msgid "The channel is not connected: reconnect it in Hadir"
+msgstr "القناة غير متصلة الآن: أعد ربطها من حاضر"
+
+msgid "SMS is not set up in Hadir"
+msgstr "رسائل SMS غير مفعّلة في حاضر"
+
+msgid "Not available on your current plan"
+msgstr "غير متاح في باقتك الحالية"
+
+msgid "The customer has no open conversation and the workspace has several WhatsApp numbers: open a conversation with the customer first"
+msgstr "لا توجد محادثة مفتوحة مع العميل ولديك أكثر من رقم واتساب: افتح محادثة مع العميل أولاً"
+
+msgid "The workspace has no WhatsApp number connected"
+msgstr "لا يوجد رقم واتساب متصل في مساحة العمل"
+
+msgid "Send message"
+msgstr "أرسل رسالة"
+
+msgid "Automatic: the best channel (now: {0})"
+msgstr "تلقائي: أنسب قناة (الآن: ⁨{0}⁩)"
+
+msgid "Now: {0}"
+msgstr "الآن: ⁨{0}⁩"
+
+msgid "{0} (charged to your account)"
+msgstr "⁨{0}⁩ (تُحسب على حسابك)"
+
+msgid "Send through"
+msgstr "أرسل عبر"
+
+msgid "Template"
+msgstr "القالب"
+
+msgid "Subject"
+msgstr "الموضوع"
+
+msgid "Not available now"
+msgstr "غير متاح الآن"
+
+msgid "Choose where to send it."
+msgstr "اختر القناة التي ترسل منها."
+
+msgid "Choose an approved WhatsApp template."
+msgstr "اختر قالب واتساب معتمداً."
+
+msgid "This channel cannot send now: {0}"
+msgstr "لا يمكن الإرسال من هذه القناة الآن: ⁨{0}⁩"
+
+msgid "No channel can reach this customer now: {0}"
+msgstr "لا توجد قناة تصل لهذا العميل الآن: ⁨{0}⁩"
+
+msgid "This email address is not one of the customer's own addresses."
+msgstr "هذا البريد ليس من عناوين العميل نفسه."
+
+msgid "The PDF goes only to the document's own customer: send it without the PDF, or from the customer's document."
+msgstr "ملف PDF يُرسل فقط لعميل المستند نفسه: أرسل بدون الملف، أو من مستند العميل."
+
+msgid "The customer has not written in the last 24 hours: send a WhatsApp template («Send message»)."
+msgstr "العميل لم يكتب خلال آخر 24 ساعة: أرسل قالب واتساب («أرسل رسالة»)."
+
+msgid "This document cannot be sent from ERPNext."
+msgstr "لا يمكن إرسال هذا المستند من ERPNext."

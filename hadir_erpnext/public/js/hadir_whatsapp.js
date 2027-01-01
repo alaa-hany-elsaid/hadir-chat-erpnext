@@ -1,87 +1,124 @@
-// «WhatsApp» on the customer, quotation, sales order, invoice, delivery note, payment, lead and POS invoice.
+// «Send message» («أرسل رسالة») on the customer, quotation, sales order, invoice, delivery note, payment, lead and POS
+// invoice.
 // Connected with the code (contract R10): the channels and approved templates come from Hadir Chat, Hadir uses the
 // customer's open conversation or opens one, reads the phone from the record's own contact and attaches the record's
 // PDF from ERPNext's own print format. Connected without the code: the previous way (a pasted access key).
-const HADIR_DOC_DOCTYPES = [
-	"Sales Invoice",
-	"Sales Order",
-	"Quotation",
-	"Delivery Note",
-	"POS Invoice",
-];
-
-const hadirSendThroughPairing = (frm, options, to) => {
+// «أرسل رسالة» (0.4.0, contract v5): one dialog for every channel of the Hadir workspace. «تلقائي: أنسب قناة» first and
+// chosen; a channel that cannot send now is listed greyed with its reason; the template list only when the chosen
+// channel needs one; email asks for a subject; the PDF only for the document's own customer.
+const hadirSendThroughPairing = (frm, info) => {
+	const rows = info.rows || [];
+	const usable = rows.filter((r) => r.state !== "disabled");
+	const unusable = rows.filter((r) => r.state === "disabled");
+	const rowOf = (value) => rows.find((r) => r.value === value) || {};
+	const templatesOf = (row) =>
+		(row.needs_template && info.templates[String(row.inbox_id)]) || [];
+	const who = info.recipient || {};
+	const reasons = unusable
+		.map(
+			(r) =>
+				`<div class="text-muted" style="margin-bottom:4px"><b>${frappe.utils.escape_html(
+					r.label
+				)}</b>: ${frappe.utils.escape_html(r.reason_text || "")}</div>`
+		)
+		.join("");
 	const d = new frappe.ui.Dialog({
-		title: __("Send WhatsApp"),
+		title: __("Send message"),
 		fields: [
 			{
 				fieldname: "to_name",
 				fieldtype: "Data",
 				label: __("Send to"),
 				read_only: 1,
-				default: (to && to.name) || "",
+				default: [who.name, who.phone, who.email].filter(Boolean).join(" · "),
 			},
 			{
-				fieldname: "to_phone",
-				fieldtype: "Data",
-				label: __("The customer's WhatsApp number"),
-				read_only: 1,
-				default: (to && to.phone) || "",
-			},
-			{
-				fieldname: "option",
+				fieldname: "channel",
 				fieldtype: "Select",
-				label: __("Send"),
-				options: options,
+				label: __("Send through"),
+				options: usable.map((r) => ({ value: r.value, label: r.label })),
 				reqd: 1,
-				default: options.length
-					? options[0].value !== undefined
-						? options[0].value
-						: options[0]
-					: "",
+				default: usable.length ? usable[0].value : "",
+				onchange: () => refresh(),
 			},
+			{ fieldname: "channel_note", fieldtype: "HTML" },
 			{
-				fieldname: "content",
-				fieldtype: "Small Text",
-				label: __("Message"),
-				description: __("Within 24 hours of the customer's last message."),
-				depends_on: "eval:(doc.option||'').endsWith('|')",
+				fieldname: "template_id",
+				fieldtype: "Select",
+				label: __("Template"),
+				options: [],
 			},
 			{
 				fieldname: "values",
 				fieldtype: "Small Text",
 				label: __("Values"),
 				description: __("One per line, in order: {{1}}, {{2}}, ..."),
-				depends_on: "eval:doc.option && !(doc.option||'').endsWith('|')",
 			},
+			{ fieldname: "subject", fieldtype: "Data", label: __("Subject") },
+			{ fieldname: "content", fieldtype: "Small Text", label: __("Message") },
 			{
 				fieldname: "attach",
 				fieldtype: "Check",
 				label: __("Attach the document (PDF)"),
 				default: 1,
-				hidden: HADIR_DOC_DOCTYPES.includes(frm.doctype) ? 0 : 1,
+				hidden: info.can_attach ? 0 : 1,
+			},
+			{
+				fieldname: "unavailable",
+				fieldtype: "HTML",
+				options: unusable.length
+					? `<div style="margin-top:8px"><div style="font-weight:600;margin-bottom:4px">${__(
+							"Not available now"
+					  )}</div>${reasons}</div>`
+					: "",
 			},
 		],
 		primary_action_label: __("Send"),
 		primary_action: async (v) => {
-			await frappe.call({
+			const row = rowOf(v.channel);
+			if (row.needs_template && !v.template_id) {
+				frappe.throw(__("Choose an approved WhatsApp template."));
+			}
+			const answer = await frappe.call({
 				method: "hadir_erpnext.api.send_through_pairing",
 				type: "POST",
 				args: {
 					doctype: frm.doctype,
 					name: frm.docname,
-					option: v.option,
+					channel: v.channel,
+					template_id: row.needs_template ? v.template_id || "" : "",
 					values: v.values || "",
 					content: v.content || "",
-					attach: HADIR_DOC_DOCTYPES.includes(frm.doctype) && v.attach ? 1 : 0,
+					subject: row.key === "email" ? v.subject || "" : "",
+					attach: info.can_attach && v.attach ? 1 : 0,
 				},
 			});
 			d.hide();
 			frappe.show_alert({ message: __("Sent through Hadir Chat"), indicator: "green" });
 			frm.reload_doc();
+			return answer;
 		},
 	});
+	const refresh = () => {
+		const row = rowOf(d.get_value("channel"));
+		const templates = templatesOf(row);
+		d.set_df_property("template_id", "options", templates);
+		d.set_df_property("template_id", "hidden", row.needs_template ? 0 : 1);
+		d.set_df_property("values", "hidden", row.needs_template ? 0 : 1);
+		d.set_df_property("subject", "hidden", row.key === "email" ? 0 : 1);
+		d.set_df_property("content", "hidden", row.needs_template ? 1 : 0);
+		d.fields_dict.channel_note.$wrapper.html(
+			row.reason_text
+				? `<div class="text-muted small">${frappe.utils.escape_html(
+						row.reason_text
+				  )}</div>`
+				: ""
+		);
+		if (templates.length) d.set_value("template_id", templates[0].value);
+	};
 	d.show();
+	refresh();
+	if (!usable.length) d.get_primary_btn().prop("disabled", true);
 };
 
 const hadirSendWithKey = async (frm) => {
@@ -155,21 +192,16 @@ const hadirWhatsapp = (frm) => {
 		!(frappe.user.has_role("Hadir Send WhatsApp") || frappe.user.has_role("System Manager"))
 	)
 		return;
-	frm.add_custom_button(__("WhatsApp"), async () => {
-		const opts =
-			(await frappe.call({ method: "hadir_erpnext.api.send_options", type: "GET" }))
-				.message || {};
-		if (opts.paired) {
-			const to =
-				(
-					await frappe.call({
-						method: "hadir_erpnext.api.send_recipient",
-						type: "GET",
-						args: { doctype: frm.doctype, name: frm.doc.name },
-					})
-				).message || {};
-			return hadirSendThroughPairing(frm, opts.options || [], to);
-		}
+	frm.add_custom_button(__("Send message"), async () => {
+		const info =
+			(
+				await frappe.call({
+					method: "hadir_erpnext.api.send_channels",
+					type: "GET",
+					args: { doctype: frm.doctype, name: frm.doc.name },
+				})
+			).message || {};
+		if (info.paired) return hadirSendThroughPairing(frm, info);
 		return hadirSendWithKey(frm);
 	});
 };
