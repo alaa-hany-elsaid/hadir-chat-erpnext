@@ -12,6 +12,8 @@
 - The template list shows only when the chosen channel needs a template; email asks for a subject.
 - The PDF can be attached only when the message goes to the document's own customer.
 - A reply in «Hadir conversations» and the payment link now say the real reason when they cannot be sent.
+- A customer signed in on your ERPNext website is told to Hadir Chat, signed on your server, so «Hadir AI» can answer
+  about their own orders without a one-time code. It is never cached, and it is cleared on sign-out.
 
 **العربية**
 - «أرسل رسالة» بدل «واتساب» في العملاء وعروض الأسعار وأوامر البيع والفواتير ومذكرات التسليم والمدفوعات والعملاء
@@ -22,3 +24,5 @@
 - قائمة القوالب تظهر فقط عندما تحتاج القناة المختارة قالباً؛ والبريد يطلب موضوعاً.
 - ملف PDF يُرفق فقط عندما تذهب الرسالة لعميل المستند نفسه.
 - الرد من «محادثات حاضر» ورابط الدفع يوضّحان السبب الحقيقي عندما لا يمكن الإرسال.
+- العميل المسجّل دخوله في موقع ERPNext يُعرَّف لحاضر شات بتوقيع من خادمك، فيجيب «حاضر AI» عن طلباته دون رمز تحقق. لا
+  تُخزَّن هويته مؤقتاً، وتُمسح عند تسجيل الخروج.
