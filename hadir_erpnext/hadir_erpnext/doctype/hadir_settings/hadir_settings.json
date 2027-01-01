@@ -55,7 +55,7 @@
    "fieldname": "pairing_code",
    "fieldtype": "Data",
    "label": "Code from Hadir Chat",
-   "description": "Paste the code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves.",
+   "description": "Paste the code from Hadir Chat («الإعدادات ← خيارات الربط ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves.",
    "depends_on": "eval:!doc.paired"
   },
   {
