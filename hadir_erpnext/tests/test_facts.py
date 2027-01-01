@@ -1,5 +1,5 @@
-"""What «حاضر AI» learns from ERPNext by itself: the company record (once per change) and the Web Pages, in batches of
-50; nothing is marked sent while Hadir's side is not live (404)."""
+"""What «حاضر AI» learns from ERPNext by itself: the company record (once per change) and the Web Pages every visitor
+can open (any other page: its id with deleted, never its text), in batches of 50; nothing is marked sent while Hadir's side is not live (404)."""
 
 from unittest.mock import patch
 
@@ -57,31 +57,77 @@ class TestHadirFacts(FrappeTestCase):
 		):
 			self.assertTrue(facts.push_company())
 
-	def test_web_pages_in_batches_with_unpublished_as_deleted(self):
-		page = frappe.get_doc(
-			{
-				"doctype": "Web Page",
-				"title": "الأسئلة الشائعة هادر",
-				"route": "hadir-faq-test",
-				"published": 0,
-				"content_type": "Rich Text",
-				"main_section": "<p>الشحن خلال يومين</p>",
-			}
+	def _page(self, route, **extra):
+		return frappe.get_doc(
+			dict(
+				{
+					"doctype": "Web Page",
+					"title": f"صفحة {route}",
+					"route": route,
+					"published": 1,
+					"content_type": "Rich Text",
+					"main_section": f"<p>نص {route} السري</p>",
+				},
+				**extra,
+			)
 		).insert(ignore_permissions=True)
-		client = _Client()
-		with (
-			patch.object(pairing, "is_paired", lambda: True),
-			patch.object(pairing, "client", lambda: client),
-		):
-			self.assertGreaterEqual(facts.push_pages(), 1)
-		rows = [
-			row
+
+	@staticmethod
+	def _rows(client):
+		return {
+			row["external_id"]: row
 			for _m, path, body in client.calls
 			if path.endswith("/knowledge/pages")
 			for row in body["pages"]
-		]
-		mine = next(row for row in rows if row["external_id"] == f"Web Page:{page.name}")
-		self.assertIn("الشحن خلال يومين", mine["body_text"])
-		self.assertTrue(mine["deleted"])
+		}
+
+	def _paired(self, client):
+		return (
+			patch.object(pairing, "is_paired", lambda: True),
+			patch.object(pairing, "client", lambda: client),
+		)
+
+	def test_only_pages_every_visitor_can_open_are_learned(self):
+		from frappe.utils import add_days, now_datetime
+
+		public = self._page("hadir-public-test")
+		draft = self._page("hadir-draft-test", published=0)
+		later = self._page("hadir-later-test", start_date=add_days(now_datetime(), 3))
+		ended = self._page("hadir-ended-test", end_date=add_days(now_datetime(), -1))
+		client = _Client()
+		first, second = self._paired(client)
+		with first, second:
+			self.assertGreaterEqual(facts.push_pages(), 1)
+		rows = self._rows(client)
+		learned = rows[f"Web Page:{public.name}"]
+		self.assertFalse(learned["deleted"])
+		self.assertIn("نص hadir-public-test السري", learned["body_text"])
+		for page in (draft, later, ended):
+			row = rows[f"Web Page:{page.name}"]
+			self.assertTrue(row["deleted"], page.route)
+			self.assertEqual(row["body_text"], "", page.route)
+			self.assertEqual(row["title"], "", page.route)
 		self.assertTrue(all(len(body["pages"]) <= 50 for _m, _p, body in client.calls))
-		page.delete(ignore_permissions=True)
+		for page in (public, draft, later, ended):
+			page.delete(ignore_permissions=True)
+
+	def test_a_page_that_stops_being_public_or_is_deleted_is_told_at_once(self):
+		page = self._page("hadir-change-test")
+		client = _Client()
+		first, second = self._paired(client)
+		with first, second:
+			page.main_section = "<p>النص الجديد من المحرر</p>"
+			page.save(ignore_permissions=True)
+			self.assertIn("النص الجديد من المحرر", self._rows(client)[f"Web Page:{page.name}"]["body_text"])
+			page.published = 0
+			page.save(ignore_permissions=True)
+			row = self._rows(client)[f"Web Page:{page.name}"]
+			self.assertTrue(row["deleted"])
+			self.assertEqual(row["body_text"], "")
+			name = page.name
+			page.delete(ignore_permissions=True)
+		last = [
+			row for _m, _p, body in client.calls for row in body["pages"] if row["external_id"] == f"Web Page:{name}"
+		][-1]
+		self.assertTrue(last["deleted"])
+		self.assertEqual(last["body_text"], "")

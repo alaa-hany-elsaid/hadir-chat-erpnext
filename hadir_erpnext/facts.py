@@ -15,10 +15,11 @@ import hashlib
 import json
 
 import frappe
-from frappe.utils import get_url, strip_html_tags
+from frappe.utils import get_datetime, get_url, now_datetime, strip_html_tags
 
 PAGE_BATCH = 50
 PAGE_TEXT = 20000
+PAGE_BYTES = 1_500_000
 
 
 def _settings():
@@ -80,49 +81,99 @@ def push_company():
 	return True
 
 
-def _page_row(page):
+def _page_public(page, now=None):
+	"""Only a page EVERY visitor can open is learned (owner, 2027-01-01): published and inside its start/end dates.
+	Anything else, drafts included: its id only, never its text."""
+	if not page.get("published"):
+		return False
+	now = now or now_datetime()
+	start, end = page.get("start_date"), page.get("end_date")
+	if start and get_datetime(start) > now:
+		return False
+	return not (end and get_datetime(end) <= now)
+
+
+def _page_row(page, now=None):
 	route = (page.get("route") or "").lstrip("/")
-	return {
+	row = {
 		"external_id": f"Web Page:{page.name}",
 		"url": get_url("/" + route),
-		"title": page.get("title") or page.name,
-		"body_text": strip_html_tags(page.get("main_section") or page.get("main_section_html") or "").strip()[
-			:PAGE_TEXT
-		],
 		"updated_at": page.modified.isoformat() if page.get("modified") else None,
-		"deleted": not page.get("published"),
 	}
+	if not _page_public(page, now):
+		return dict(row, title="", body_text="", deleted=True)
+	text = strip_html_tags(page.get("main_section") or page.get("main_section_html") or "").strip()[:PAGE_TEXT]
+	return dict(row, title=page.get("title") or page.name, body_text=text, deleted=False)
 
 
 def send_pages(rows):
+	"""At most 50 rows and about 1.5 MB a call (Hadir takes 2 MB)."""
 	client = _settings().client()
-	for start in range(0, len(rows), PAGE_BATCH):
-		client.request(
-			"POST", "/api/v1/hadir/erpnext/knowledge/pages", {"pages": rows[start : start + PAGE_BATCH]}
-		)
+	batch, size = [], 0
+	for row in rows:
+		weight = len(json.dumps(row, ensure_ascii=False).encode())
+		if batch and (len(batch) >= PAGE_BATCH or size + weight > PAGE_BYTES):
+			client.request("POST", "/api/v1/hadir/erpnext/knowledge/pages", {"pages": batch})
+			batch, size = [], 0
+		batch.append(row)
+		size += weight
+	if batch:
+		client.request("POST", "/api/v1/hadir/erpnext/knowledge/pages", {"pages": batch})
+
+
+PAGE_FIELDS = [
+	"name",
+	"route",
+	"title",
+	"main_section",
+	"main_section_html",
+	"published",
+	"start_date",
+	"end_date",
+	"modified",
+]
 
 
 def push_pages():
 	if not _settings().is_paired() or not frappe.db.exists("DocType", "Web Page"):
 		return 0
 	since = frappe.db.get_default("hadir_erpnext_pages_pushed_at")
-	filters = {"modified": [">", since]} if since else {}
+	now = now_datetime()
+	or_filters = None
+	if since:
+		# Changed since the last push, or a start/end date passed since then without any edit.
+		or_filters = [
+			["modified", ">", since],
+			["start_date", "between", [since, now]],
+			["end_date", "between", [since, now]],
+		]
 	pages = frappe.get_all(
 		"Web Page",
-		filters=filters,
-		fields=["name", "route", "title", "main_section", "main_section_html", "published", "modified"],
+		or_filters=or_filters,
+		fields=PAGE_FIELDS,
 		order_by="modified asc",
 		limit_page_length=500,
 	)
 	if not pages:
 		return 0
 	try:
-		send_pages([_page_row(page) for page in pages])
+		send_pages([_page_row(page, now) for page in pages])
 	except Exception as e:  # Hadir not ready or unreachable: the next heartbeat tries again
 		frappe.logger("hadir_erpnext").info(f"web pages not sent yet ({type(e).__name__})")
 		return 0
-	frappe.db.set_default("hadir_erpnext_pages_pushed_at", str(max(page.modified for page in pages)))
+	frappe.db.set_default("hadir_erpnext_pages_pushed_at", str(max([page.modified for page in pages] + [now])))
 	return len(pages)
+
+
+def page_changed(doc, method=None):
+	"""A Web Page saved: sent at once, so one that stops being public is forgotten now (best effort; the
+	heartbeat's scan sends what this misses)."""
+	if not _settings().is_paired():
+		return
+	try:
+		send_pages([_page_row(doc)])
+	except Exception as e:
+		frappe.logger("hadir_erpnext").info(f"changed web page not sent ({type(e).__name__})")
 
 
 def page_deleted(doc, method=None):
@@ -135,7 +186,7 @@ def page_deleted(doc, method=None):
 				{
 					"external_id": f"Web Page:{doc.name}",
 					"url": get_url("/" + (doc.route or "").lstrip("/")),
-					"title": doc.title or doc.name,
+					"title": "",
 					"body_text": "",
 					"updated_at": None,
 					"deleted": True,
