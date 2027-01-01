@@ -24,6 +24,12 @@ class TestHadirFacts(FrappeTestCase):
 	def setUp(self):
 		frappe.db.set_default("hadir_erpnext_company_digest", "")
 		frappe.db.set_default("hadir_erpnext_pages_pushed_at", "")
+		# A bare test site may have no company yet: the default one is stubbed.
+		self._company = patch.object(
+			pairing, "_default_company", lambda: {"name": "Hadir Test Co", "currency": "SAR"}
+		)
+		self._company.start()
+		self.addCleanup(self._company.stop)
 
 	def test_company_facts_once_per_change(self):
 		client = _Client()
