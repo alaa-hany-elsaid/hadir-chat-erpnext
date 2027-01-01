@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 
 from . import pairing
+from .channels import pick_text, reason_text
 from .hadir_client import HadirError
 
 DOCTYPES = ("Customer", "Sales Order", "Sales Invoice", "Quotation")
@@ -35,9 +36,17 @@ def _call(method, path, body=None):
 			else pairing.client().request(method, path)
 		)
 	except HadirError as e:
-		if e.status == 409 or e.code == "window_closed":
+		given = pick_text(e.field("reason_text"))
+		if given:
+			frappe.throw(given)
+		if e.code == "channel_unavailable":
+			# Contract v5.4: the channel's real reason (Messenger / Instagram window, not connected, ...).
+			frappe.throw(_("This channel cannot send now: {0}").format(reason_text(e.field("reason"))))
+		if e.status == 409 or e.code in ("window_closed", "needs_template"):
 			frappe.throw(
-				_("The customer has not written in the last 24 hours: send a WhatsApp template instead.")
+				_(
+					"The customer has not written in the last 24 hours: send a WhatsApp template («Send message»)."
+				)
 			)
 		if e.status == 429:
 			frappe.throw(_("Too many requests to Hadir Chat. Wait a minute and try again."))

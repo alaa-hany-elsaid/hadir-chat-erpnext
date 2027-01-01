@@ -1,8 +1,10 @@
 import json
+import urllib.parse
 
 import frappe
 from frappe import _
 
+from .channels import pick_text, reason_text
 from .hadir_client import HadirClient, HadirError
 
 
@@ -285,11 +287,101 @@ def _record_partner(doctype, name):
 	return customer.name if customer else None
 
 
+AUTO = "auto"
+
+
+@frappe.whitelist(methods=["GET"])
+def send_channels(doctype: str, name: str) -> dict:
+	"""«أرسل رسالة» (contract v5.1): the workspace's channels for this record's own contact, read-only on Hadir's side.
+	«تلقائي» first when Hadir can pick one; each channel with its state and reason; templates only for the WhatsApp
+	numbers that need one now."""
+	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
+	if doctype not in SEND_DOCTYPES:
+		frappe.throw(_("This document cannot be sent from ERPNext."))
+	frappe.has_permission(doctype, "read", doc=name, throw=True)
+	if not pairing.is_paired():
+		return {"paired": False}
+	partner = _record_partner(doctype, name)
+	if not partner:
+		frappe.throw(_("This record has no customer."))
+	query = {"partner": partner, "user": frappe.session.user}
+	if doctype in DOC_DOCTYPES:
+		query.update(document_model=doctype, document_id=name)
+	client = pairing.client()
+	try:
+		answer = client.request("GET", "/api/v1/hadir/erpnext/channels?" + urllib.parse.urlencode(query))
+	except HadirError as e:
+		frappe.throw(_send_error(e))
+	channels = answer.get("channels") or []
+	recommended = answer.get("recommended") or None
+	rows = []
+	if recommended:
+		now = next((r for r in channels if r.get("inbox_id") == recommended.get("inbox_id")), {})
+		shown = now.get("name") or recommended.get("key") or ""
+		rows.append(
+			{
+				"value": AUTO,
+				"key": AUTO,
+				"inbox_id": recommended.get("inbox_id"),
+				"label": _("Automatic: the best channel (now: {0})").format(shown),
+				"state": "needs_template" if recommended.get("needs_template") else "ok",
+				"needs_template": bool(recommended.get("needs_template")),
+				"reason_text": _("Now: {0}").format(shown),
+			}
+		)
+	for row in channels:
+		label = row.get("name") or row.get("key") or ""
+		if row.get("costs_merchant"):
+			label = _("{0} (charged to your account)").format(label)
+		rows.append(
+			{
+				"value": str(row.get("inbox_id")),
+				"key": row.get("key") or "",
+				"inbox_id": row.get("inbox_id"),
+				"label": label,
+				"state": row.get("state")
+				if row.get("state") in ("ok", "needs_template", "disabled")
+				else "disabled",
+				"needs_template": bool(row.get("needs_template")),
+				"reason_text": reason_text(row.get("reason"), row.get("reason_text")),
+			}
+		)
+	templates = {}
+	for inbox in sorted({r["inbox_id"] for r in rows if r["needs_template"] and r.get("inbox_id")}):
+		try:
+			found = client.request(
+				"GET",
+				"/api/v1/hadir/erpnext/templates?"
+				+ urllib.parse.urlencode({"user": frappe.session.user, "inbox": inbox}),
+			).get("templates")
+		except HadirError:
+			found = []
+		templates[str(inbox)] = [
+			{"value": str(t.get("id")), "label": f"{t.get('name')} ({t.get('language') or ''})"}
+			for t in found or []
+		]
+	person = answer.get("partner") or {}
+	return {
+		"paired": True,
+		"recipient": {
+			"name": person.get("display_name") or "",
+			"phone": person.get("phone_masked") or "",
+			"email": person.get("email_masked") or "",
+		},
+		"rows": rows,
+		"templates": templates,
+		# The PDF only goes to the document's own contact (Hadir checks it again: recipient_not_proven).
+		"can_attach": doctype in DOC_DOCTYPES,
+	}
+
+
 SEND_ERRORS = {
 	"system_changed": "This site is not the one connected to Hadir Chat. Connect it again with a new code from Hadir Chat.",
 	"window_closed": "The customer has not written in the last 24 hours: choose a WhatsApp template.",
+	"needs_template": "Over 24 hours since the customer's last message: choose an approved template",
 	"template_needs_document_header": "This template cannot carry the PDF. Choose a template with a document, or send without the PDF.",
-	"opted_out": "This customer asked not to receive messages.",
+	"recipient_not_on_record": "This email address is not one of the customer's own addresses.",
+	"recipient_not_proven": "The PDF goes only to the document's own customer: send it without the PDF, or from the customer's document.",
 	"private": "This contact is private in Hadir Chat.",
 	"invalid_phone": "The customer's phone number is not valid.",
 	"partner_mismatch": "This customer does not belong to the document.",
@@ -298,7 +390,6 @@ SEND_ERRORS = {
 	"record_not_this_customer": "This document is not for this conversation's customer.",
 	"unavailable": "ERPNext did not answer Hadir Chat in time; try again in a minute.",
 	"system_refused": "ERPNext refused to let Hadir Chat read this document.",
-	"params_mismatch": "Template values do not match: {0} expected.",
 	"template_not_found": "The template does not exist or is not approved.",
 	"document_required": "This template needs the document: tick «Attach the document (PDF)».",
 	"unknown_user": "Hadir Chat does not know your user yet: ask an administrator to press «Send my team again».",
@@ -308,49 +399,85 @@ SEND_ERRORS = {
 }
 
 
+def _send_error(e):
+	"""The real reason for a refusal, in the user's language (contract v5.2 errors)."""
+	given = pick_text(e.field("reason_text"))
+	if given:
+		return given
+	if e.code == "channel_unavailable":
+		return _("This channel cannot send now: {0}").format(reason_text(e.field("reason")))
+	if e.code == "no_channel":
+		why = [reason_text(r.get("reason")) for r in (e.field("reasons") or []) if isinstance(r, dict)]
+		return _("No channel can reach this customer now: {0}").format(
+			"; ".join(dict.fromkeys(w for w in why if w)) or "-"
+		)
+	if e.code in ("plan_locked", "no_email", "opted_out"):
+		return reason_text(e.code)
+	if e.code == "params_mismatch" and e.details.get("expected") is not None:
+		return _("Template values do not match: {0} expected.").format(e.details["expected"])
+	if e.status == 429:
+		return _("Too many requests to Hadir Chat. Wait a minute and try again.")
+	if e.code in SEND_ERRORS:
+		return _(SEND_ERRORS[e.code])
+	return _("Hadir Chat did not send it ({0}).").format(e.code or e.status)
+
+
 @frappe.whitelist(methods=["POST"])
 def send_through_pairing(
-	doctype: str, name: str, option: str, values: str = "", content: str = "", attach: int = 1
+	doctype: str,
+	name: str,
+	channel: str,
+	template_id: str = "",
+	values: str = "",
+	content: str = "",
+	subject: str = "",
+	attach: int = 1,
 ):
-	"""Hadir uses the customer's open conversation or opens one, reads the phone from the record's own contact and attaches
-	the record's PDF from ERPNext's own print format; nothing is uploaded from here."""
+	"""Contract v5.2: «تلقائي» or the chosen channel. Hadir reads the phone or email from the record's own contact and
+	attaches the record's PDF from ERPNext's own print format; nothing is uploaded from here."""
 	import secrets
 
 	frappe.only_for(["Hadir Send WhatsApp", "System Manager"])
 	if doctype not in SEND_DOCTYPES:
 		frappe.throw(_("Not available here."))
 	frappe.has_permission(doctype, "read", doc=name, throw=True)
-	inbox_id, _sep, template_id = (option or "").partition("|")
-	if not inbox_id.isdigit():
-		frappe.throw(_("Choose what to send."))
+	channel = (channel or "").strip()
+	if channel != AUTO and not channel.isdigit():
+		frappe.throw(_("Choose where to send it."))
 	partner = _record_partner(doctype, name)
 	if not partner:
 		frappe.throw(_("This record has no customer."))
 	body = {
 		"user": frappe.session.user,
-		"inbox_id": int(inbox_id),
 		"partner": partner,
 		"idempotency_key": secrets.token_hex(16),
 		**check_send(doctype, name),
 	}
+	if channel == AUTO:
+		body["channel"] = AUTO
+	else:
+		body["inbox_id"] = int(channel)
+	text = (content or "").strip()[:4000]
 	if template_id:
 		body["template_id"] = template_id
 		body["params"] = [v.strip() for v in (values or "").splitlines() if v.strip()]
-	else:
-		if not (content or "").strip():
-			frappe.throw(_("Write the message first."))
-		body["content"] = content.strip()[:4000]
+	elif not text:
+		frappe.throw(_("Write the message first."))
+	if text:
+		body["content"] = text
+	if (subject or "").strip():
+		body["subject"] = subject.strip()[:200]
 	if int(attach or 0) and doctype in DOC_DOCTYPES:
 		body["document"] = {"model": doctype, "id": name}
 	try:
 		answer = pairing.client().request("POST", "/api/v1/hadir/erpnext/messages", body)
 	except HadirError as e:
-		if e.code == "params_mismatch" and e.details.get("expected") is not None:
-			frappe.throw(_("Template values do not match: {0} expected.").format(e.details["expected"]))
-		frappe.throw(
-			_(SEND_ERRORS.get(e.code, "Hadir Chat did not send it ({0}).")).format(e.code or e.status)
-		)
-	return {"status": answer.get("status"), "conversation_id": answer.get("conversation_id")}
+		frappe.throw(_send_error(e))
+	return {
+		"status": answer.get("status"),
+		"conversation_id": answer.get("conversation_id"),
+		"channel": answer.get("channel"),
+	}
 
 
 # ---------------------------------------------------------------- links for customers (owner item 8, contract v4 §C)
@@ -392,6 +519,9 @@ def customer_link(doctype: str, name: str):
 	try:
 		answer = pairing.client().request("POST", path, body)
 	except HadirError as e:
+		if e.code == "no_payment_route":
+			# Contract v5.4: which WhatsApp route is missing, in Hadir's words.
+			frappe.throw(reason_text(e.field("reason"), e.field("reason_text")))
 		frappe.throw(
 			_(errors.get(e.code, "Hadir Chat did not make the link ({0}).")).format(e.code or e.status)
 		)
