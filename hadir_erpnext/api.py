@@ -407,7 +407,11 @@ def _send_error(e):
 	if e.code == "channel_unavailable":
 		return _("This channel cannot send now: {0}").format(reason_text(e.field("reason")))
 	if e.code == "no_channel":
-		why = [reason_text(r.get("reason")) for r in (e.field("reasons") or []) if isinstance(r, dict)]
+		why = [
+			reason_text(r.get("reason"), r.get("reason_text"))
+			for r in (e.field("reasons") or [])
+			if isinstance(r, dict)
+		]
 		return _("No channel can reach this customer now: {0}").format(
 			"; ".join(dict.fromkeys(w for w in why if w)) or "-"
 		)
