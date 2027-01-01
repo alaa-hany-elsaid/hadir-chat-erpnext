@@ -1,7 +1,7 @@
 [project]
 name = "hadir_erpnext"
 authors = [{ name = "Hadir Chat" }]
-description = "Hadir Chat for ERPNext: WhatsApp from customers, quotations, orders and invoices"
+description = "Hadir Chat – Omnichannel Inbox & AI Sales for ERPNext"
 requires-python = ">=3.10"
 readme = "README.md"
 dynamic = ["version"]
