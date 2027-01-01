@@ -93,7 +93,11 @@ class TestHadirFacts(FrappeTestCase):
 		public = self._page("hadir-public-test")
 		draft = self._page("hadir-draft-test", published=0)
 		later = self._page("hadir-later-test", start_date=get_datetime_str(add_days(now_datetime(), 3)))
-		ended = self._page("hadir-ended-test", end_date=get_datetime_str(add_days(now_datetime(), -1)))
+		ended = self._page("hadir-ended-test")
+		# Frappe clears a past end date on save: the date passes later, as it would in a shop.
+		frappe.db.set_value(
+			"Web Page", ended.name, "end_date", get_datetime_str(add_days(now_datetime(), -1))
+		)
 		client = _Client()
 		first, second = self._paired(client)
 		with first, second:
