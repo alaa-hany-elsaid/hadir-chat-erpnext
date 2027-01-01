@@ -15,7 +15,7 @@ import hashlib
 import json
 
 import frappe
-from frappe.utils import get_url, html2text
+from frappe.utils import get_url, strip_html_tags
 
 PAGE_BATCH = 50
 PAGE_TEXT = 20000
@@ -86,7 +86,9 @@ def _page_row(page):
 		"external_id": f"Web Page:{page.name}",
 		"url": get_url("/" + route),
 		"title": page.get("title") or page.name,
-		"body_text": html2text(page.get("main_section") or page.get("main_section_html") or "")[:PAGE_TEXT],
+		"body_text": strip_html_tags(page.get("main_section") or page.get("main_section_html") or "").strip()[
+			:PAGE_TEXT
+		],
 		"updated_at": page.modified.isoformat() if page.get("modified") else None,
 		"deleted": not page.get("published"),
 	}
