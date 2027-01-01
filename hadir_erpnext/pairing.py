@@ -430,7 +430,9 @@ def do_pair(code):
 	code = (code or "").strip().upper()
 	if not code.startswith("HEP-"):
 		frappe.throw(
-			_("Paste the pairing code from Hadir Chat («الإعدادات ← خيارات الربط ← ERPNext ← ربط تطبيق حاضر»).")
+			_(
+				"Paste the pairing code from Hadir Chat («الإعدادات ← خيارات الربط ← ERPNext ← ربط تطبيق حاضر»)."
+			)
 		)
 	s = settings()
 	base = engine_url()
