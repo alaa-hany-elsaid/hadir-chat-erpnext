@@ -89,6 +89,9 @@ doc_events = {
 	"Lead": {"after_insert": _hint, "on_update": _hint},
 	"Opportunity": {"after_insert": _hint, "on_update": _hint},
 	# Phones and emails live on Contact and Address too: their changes are hints for the customer.
+	# What «حاضر AI» learns by itself (hadir_erpnext.facts).
+	"Company": {"on_update": "hadir_erpnext.facts.company_changed"},
+	"Web Page": {"on_trash": "hadir_erpnext.facts.page_deleted"},
 	"Contact": {
 		"after_insert": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
 		"on_update": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
@@ -123,7 +126,9 @@ doc_events = {
 	},
 }
 
-scheduler_events = {"cron": {"*/15 * * * *": ["hadir_erpnext.pairing.heartbeat"]}}
+scheduler_events = {
+	"cron": {"*/15 * * * *": ["hadir_erpnext.pairing.heartbeat", "hadir_erpnext.facts.push_learning"]}
+}
 
 after_install = "hadir_erpnext.pairing.after_install"
 after_migrate = "hadir_erpnext.pairing.after_install"
