@@ -504,6 +504,9 @@ def do_pair(code):
 		_commit_for_hadir()
 	except Exception:
 		frappe.log_error(title="Hadir Chat pairing: rights", message=frappe.get_traceback())
+	# What «حاضر AI» learns by itself: the company and the web pages, right after pairing (the job sends them later
+	# when Hadir is not ready).
+	frappe.enqueue("hadir_erpnext.facts.push_learning", enqueue_after_commit=True)
 	return answer.get("account") or {}
 
 
