@@ -88,12 +88,12 @@ class TestHadirFacts(FrappeTestCase):
 		)
 
 	def test_only_pages_every_visitor_can_open_are_learned(self):
-		from frappe.utils import add_days, now_datetime
+		from frappe.utils import add_days, get_datetime_str, now_datetime
 
 		public = self._page("hadir-public-test")
 		draft = self._page("hadir-draft-test", published=0)
-		later = self._page("hadir-later-test", start_date=add_days(now_datetime(), 3))
-		ended = self._page("hadir-ended-test", end_date=add_days(now_datetime(), -1))
+		later = self._page("hadir-later-test", start_date=get_datetime_str(add_days(now_datetime(), 3)))
+		ended = self._page("hadir-ended-test", end_date=get_datetime_str(add_days(now_datetime(), -1)))
 		client = _Client()
 		first, second = self._paired(client)
 		with first, second:
@@ -127,7 +127,10 @@ class TestHadirFacts(FrappeTestCase):
 			name = page.name
 			page.delete(ignore_permissions=True)
 		last = [
-			row for _m, _p, body in client.calls for row in body["pages"] if row["external_id"] == f"Web Page:{name}"
+			row
+			for _m, _p, body in client.calls
+			for row in body["pages"]
+			if row["external_id"] == f"Web Page:{name}"
 		][-1]
 		self.assertTrue(last["deleted"])
 		self.assertEqual(last["body_text"], "")

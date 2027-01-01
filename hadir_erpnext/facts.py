@@ -98,11 +98,13 @@ def _page_row(page, now=None):
 	row = {
 		"external_id": f"Web Page:{page.name}",
 		"url": get_url("/" + route),
-		"updated_at": page.modified.isoformat() if page.get("modified") else None,
+		"updated_at": get_datetime(page.get("modified")).isoformat() if page.get("modified") else None,
 	}
 	if not _page_public(page, now):
 		return dict(row, title="", body_text="", deleted=True)
-	text = strip_html_tags(page.get("main_section") or page.get("main_section_html") or "").strip()[:PAGE_TEXT]
+	text = strip_html_tags(page.get("main_section") or page.get("main_section_html") or "").strip()[
+		:PAGE_TEXT
+	]
 	return dict(row, title=page.get("title") or page.name, body_text=text, deleted=False)
 
 
@@ -161,7 +163,9 @@ def push_pages():
 	except Exception as e:  # Hadir not ready or unreachable: the next heartbeat tries again
 		frappe.logger("hadir_erpnext").info(f"web pages not sent yet ({type(e).__name__})")
 		return 0
-	frappe.db.set_default("hadir_erpnext_pages_pushed_at", str(max([page.modified for page in pages] + [now])))
+	frappe.db.set_default(
+		"hadir_erpnext_pages_pushed_at", str(max([page.modified for page in pages] + [now]))
+	)
 	return len(pages)
 
 
