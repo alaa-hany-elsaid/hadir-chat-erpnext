@@ -7,9 +7,12 @@
 	}
 	fetch(
 		"/api/method/hadir_erpnext.website.page_data?path=" +
-			encodeURIComponent(window.location.pathname),
+			encodeURIComponent(window.location.pathname) +
+			"&_=" +
+			Date.now(),
 		{
 			credentials: "same-origin",
+			cache: "no-store",
 			headers: { Accept: "application/json" },
 		}
 	)
@@ -20,6 +23,41 @@
 			start(r && r.message);
 		})
 		.catch(function () {});
+	// Contract v6: signed out, or someone else on this browser, the chat identity is reset first.
+	var SIGNED = "hadir_chat_identity";
+	function remembered() {
+		try {
+			return window.localStorage.getItem(SIGNED) || "";
+		} catch (error) {
+			return "";
+		}
+	}
+	function remember(identifier) {
+		try {
+			if (identifier) {
+				window.localStorage.setItem(SIGNED, identifier);
+			} else {
+				window.localStorage.removeItem(SIGNED);
+			}
+		} catch (error) {
+			// Private mode: asked again on each page anyway.
+		}
+	}
+	function apply(hadir, user) {
+		var before = remembered();
+		var now = user && user.identifier && user.identifier_hash ? user.identifier : "";
+		if (before && before !== now && typeof hadir.reset === "function") {
+			hadir.reset();
+		}
+		if (now) {
+			hadir.setUser(now, {
+				name: user.name,
+				email: user.email || undefined,
+				identifier_hash: user.identifier_hash,
+			});
+		}
+		remember(now);
+	}
 	function start(config) {
 		if (!config || !config.websiteToken || String(config.baseUrl).indexOf("https://") !== 0) {
 			return;
@@ -40,13 +78,7 @@
 			if (!hadir) {
 				return;
 			}
-			if (config.user && config.user.identifier && config.user.identifier_hash) {
-				hadir.setUser(config.user.identifier, {
-					name: config.user.name,
-					email: config.user.email || undefined,
-					identifier_hash: config.user.identifier_hash,
-				});
-			}
+			apply(hadir, config.user);
 			var attrs = {
 				page_url: window.location.href,
 				page_title: document.title,

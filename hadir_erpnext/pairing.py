@@ -751,7 +751,10 @@ def widget_page_data(path, lang, user):
 	}
 	secret = frappe.cache().get_value("hadir_widget_identity_secret")
 	if user and user != "Guest" and secret:
-		identifier = f"erpnext-{frappe.local.site}-{user}"
+		# Contract v6: a website user linked to a Customer is that store customer («erpnext:<Customer>»); any other
+		# user keeps today's identifier, which signs the session but proves no store customer.
+		customer = website_customer(user)
+		identifier = f"erpnext:{customer}" if customer else f"erpnext-{frappe.local.site}-{user}"
 		page["user"] = {
 			"identifier": identifier,
 			"identifier_hash": hmac.new(secret.encode(), identifier.encode(), hashlib.sha256).hexdigest(),
@@ -759,6 +762,25 @@ def widget_page_data(path, lang, user):
 			"email": user if "@" in user else "",
 		}
 	return page
+
+
+def website_customer(user):
+	"""The Customer a website user belongs to: the Customer's portal users, else the user's Contact linked to a
+	Customer. None when the user is no customer."""
+	if not user or user == "Guest":
+		return None
+	if frappe.db.exists("DocType", "Portal User"):
+		found = frappe.db.get_value("Portal User", {"user": user, "parenttype": "Customer"}, "parent")
+		if found:
+			return found
+	contact = frappe.db.get_value("Contact", {"user": user}, "name")
+	if contact:
+		return frappe.db.get_value(
+			"Dynamic Link",
+			{"parenttype": "Contact", "parent": contact, "link_doctype": "Customer"},
+			"link_name",
+		)
+	return None
 
 
 def apply_widget_recommended(values):
