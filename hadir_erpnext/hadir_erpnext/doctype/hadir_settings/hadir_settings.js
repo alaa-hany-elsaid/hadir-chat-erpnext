@@ -96,7 +96,11 @@ frappe.ui.form.on("Hadir Settings", {
 		// The website channel is asked for only when there are several; the only one is used by itself.
 		const r = await frappe.call({ method: "hadir_erpnext.pairing.widget_channel_options" });
 		const channels = r.message || [];
-		frm.set_value("widget_channel_count", channels.length);
+		// Not frm.set_value: a value shown for the layout only must not mark the form unsaved («لم يتم الحفظ»).
+		if (frm.doc.widget_channel_count !== channels.length) {
+			frm.doc.widget_channel_count = channels.length;
+			frm.refresh_fields(); // the channel picker depends on it
+		}
 		if (channels.length > 1) {
 			frm.set_df_property("widget_inbox", "fieldtype", "Select");
 			frm.set_df_property(
