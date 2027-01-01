@@ -90,8 +90,8 @@ msgstr "رفض حاضر شات الاتصال: ⁨{0}⁩"
 msgid "A user {0} already exists and was not made by this app. Remove it, then pair again."
 msgstr "يوجد مستخدم ⁨{0}⁩ لم يُنشئه هذا التطبيق. احذفه ثم اربط من جديد."
 
-msgid "Paste the pairing code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
-msgstr "الصق رمز الربط من حاضر شات («الإعدادات ← التكاملات ← ERPNext ← ربط تطبيق حاضر»)."
+msgid "Paste the pairing code from Hadir Chat («الإعدادات ← خيارات الربط ← ERPNext ← ربط تطبيق حاضر»)."
+msgstr "الصق رمز الربط من حاضر شات («الإعدادات ← خيارات الربط ← ERPNext ← ربط تطبيق حاضر»)."
 
 msgid "The code is unknown, expired or already used. Make a new one in Hadir Chat."
 msgstr "الرمز غير معروف أو منتهٍ أو مستخدم. أنشئ رمزًا جديدًا في حاضر شات."
@@ -225,8 +225,8 @@ msgstr "مربوط بحاضر شات"
 msgid "Code from Hadir Chat"
 msgstr "الرمز من حاضر شات"
 
-msgid "Paste the code from Hadir Chat («الإعدادات ← التكاملات ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves."
-msgstr "الصق الرمز من حاضر شات («الإعدادات ← التكاملات ← ERPNext») ثم اضغط اربط. هذا كل شيء: يتصل العملاء والطلبات والفواتير وفريقك تلقائيًا."
+msgid "Paste the code from Hadir Chat («الإعدادات ← خيارات الربط ← ERPNext»), then press Connect. That is all: customers, orders, invoices and your team connect by themselves."
+msgstr "الصق الرمز من حاضر شات («الإعدادات ← خيارات الربط ← ERPNext») ثم اضغط اربط. هذا كل شيء: يتصل العملاء والطلبات والفواتير وفريقك تلقائيًا."
 
 msgid "Show Hadir chat on my website"
 msgstr "أظهر محادثة حاضر في موقعي"
