@@ -91,7 +91,7 @@ doc_events = {
 	# Phones and emails live on Contact and Address too: their changes are hints for the customer.
 	# What «حاضر AI» learns by itself (hadir_erpnext.facts).
 	"Company": {"on_update": "hadir_erpnext.facts.company_changed"},
-	"Web Page": {"on_trash": "hadir_erpnext.facts.page_deleted"},
+	"Web Page": {"on_update": "hadir_erpnext.facts.page_changed", "on_trash": "hadir_erpnext.facts.page_deleted"},
 	"Contact": {
 		"after_insert": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
 		"on_update": [_hint, "hadir_erpnext.pairing.queue_linked_customers"],
