@@ -73,5 +73,6 @@ def customers_page(cursor=None, limit=MAX_PAGE, updated_since=None):
 	last = page[-1] if more else None
 	return {
 		"customers": customers,
-		"next_cursor": f"{_iso(last.modified)}|{last.name}" if last else None,
+		# The exact time, microseconds kept: a rounded one would match the same customers again.
+		"next_cursor": f"{last.modified.isoformat()}|{last.name}" if last else None,
 	}
