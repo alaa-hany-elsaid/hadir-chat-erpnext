@@ -87,7 +87,10 @@ AUTOMATION_FEATURE_PERMS = {
 		"Payment Entry": ("create", "write", "submit"),
 		"Delivery Note": ("create", "write", "submit"),
 		"Stock Reservation Entry": ("read", "create", "submit"),
-		"Sales Order": ("write",),
+		# Owner, 2027-01-02: «مساعد حاضر» also makes quotations and leads, and submits and cancels sales orders.
+		"Sales Order": ("write", "submit", "cancel"),
+		"Quotation": ("create", "write"),
+		"Lead": ("create", "write"),
 		"Customer": ("create",),
 	},
 }

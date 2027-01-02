@@ -210,18 +210,21 @@ def create_quotation(a):
 		}
 	)
 	q.insert()
+	_note("Quotation", q.name, a)
 	return {"name": q.name, "total": _m(q.grand_total, q.currency)}
 
 
 def submit_sales_order(a):
 	so = frappe.get_doc("Sales Order", a["sales_order"])
 	so.submit()
+	_note("Sales Order", so.name, a)
 	return {"name": so.name, "status": so.status}
 
 
 def cancel_sales_order(a):
 	so = frappe.get_doc("Sales Order", a["sales_order"])
 	so.cancel()
+	_note("Sales Order", so.name, a)
 	return {"name": so.name, "status": so.status}
 
 
@@ -235,13 +238,16 @@ def create_lead(a):
 		}
 	)
 	lead.insert()
+	_note("Lead", lead.name, a)
 	return {"name": lead.name}
 
 
 def add_comment(a):
 	doc = frappe.get_doc(a["doctype"], a["name"])
 	doc.check_permission("read")
-	c = doc.add_comment("Comment", a["content"])
+	# The employee's name with the comment itself (one comment, not two).
+	content = str(a["content"]) + (f"\n\n{str(a['note'])[:500]}" if a.get("note") else "")
+	c = doc.add_comment("Comment", content)
 	return {"name": c.name}
 
 
@@ -409,6 +415,7 @@ TOOLS = {
 		_s(
 			{
 				"customer": S,
+				"note": S,
 				"items": {"type": "array", "items": _s({"item_code": S, "qty": N}, ["item_code"])},
 			},
 			["customer", "items"],
@@ -418,19 +425,19 @@ TOOLS = {
 		submit_sales_order,
 		"write",
 		"Submit a sales order",
-		_s({"sales_order": S}, ["sales_order"]),
+		_s({"sales_order": S, "note": S}, ["sales_order"]),
 	),
 	"erpnext.cancel_sales_order": (
 		cancel_sales_order,
 		"write",
 		"Cancel a sales order",
-		_s({"sales_order": S}, ["sales_order"]),
+		_s({"sales_order": S, "note": S}, ["sales_order"]),
 	),
 	"erpnext.create_lead": (
 		create_lead,
 		"write",
 		"Create a lead",
-		_s({"lead_name": S, "mobile_no": S, "email_id": S}, ["lead_name"]),
+		_s({"lead_name": S, "mobile_no": S, "email_id": S, "note": S}, ["lead_name"]),
 	),
 	"erpnext.hold_stock": (
 		hold_stock,
@@ -489,7 +496,7 @@ TOOLS = {
 		add_comment,
 		"write",
 		"Add a comment to a document",
-		_s({"doctype": S, "name": S, "content": S}, ["doctype", "name", "content"]),
+		_s({"doctype": S, "name": S, "content": S, "note": S}, ["doctype", "name", "content"]),
 	),
 }
 
