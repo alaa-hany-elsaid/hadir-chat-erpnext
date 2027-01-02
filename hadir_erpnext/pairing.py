@@ -442,9 +442,10 @@ def do_pair(code):
 	ai, bot = _ai_user(), _bot_user()
 	ai_key, ai_secret = _keys(ai)
 	bot_key, bot_secret = _keys(bot)
+	linked_site = get_url()
 	payload = {
 		"code": code,
-		"base_url": get_url(),
+		"base_url": linked_site,
 		"versions": _versions(),
 		"app_version": _app_version(),
 		"module_version": _app_version(),
@@ -487,6 +488,8 @@ def do_pair(code):
 	s.pairing_secret = answer.get("secret")
 	s.flags.ignore_permissions = True
 	s.save()
+	# The site address Hadir was linked with (contract v6.8's <site>): kept here, never read from a later request.
+	frappe.db.set_default(LINKED_SITE_KEY, linked_site)
 	_record(ai, "ai", "stored")
 	_record(bot, "automation", "stored")
 	# The pairing is kept before anything else is sent; employees follow in a background job.
@@ -583,6 +586,7 @@ def _forget_pairing():
 	s.engine_settings = s.members_synced_at = None
 	frappe.cache().delete_value("hadir_widget_identity_secret")
 	frappe.cache().delete_keys("hadir_website_config:")
+	frappe.db.set_default(LINKED_SITE_KEY, "")
 	s.pairing_secret = None
 	s.paired = 0
 	s.flags.ignore_permissions = True
@@ -767,12 +771,26 @@ def widget_page_data(path, lang, user):
 	return page
 
 
+LINKED_SITE_KEY = "hadir_erpnext_linked_site"
+
+
+def linked_site_host():
+	"""The host of the site address saved when this site was linked to Hadir (owner, 2027-01-02): never the address of
+	the page or request the customer opened. A site linked before 0.4.0 has none saved: its configured host_name, then
+	its site name, both independent of any request."""
+	from urllib.parse import urlsplit
+
+	saved = frappe.db.get_default(LINKED_SITE_KEY) or frappe.conf.get("host_name") or ""
+	host = urlsplit(saved if "://" in saved else f"https://{saved}").hostname if saved else None
+	return (host or frappe.local.site or "").lower()
+
+
 def store_identifier(customer, user):
 	"""Contract v6.8: erpnext:<site>:<customer>:<user>, each part percent-encoded on its own (RFC 3986). The site is the
-	host of this site's own URL, lower-case, with no scheme, port or path."""
-	from urllib.parse import quote, urlsplit
+	host of the address saved when the site was linked (linked_site_host), lower-case, with no scheme, port or path."""
+	from urllib.parse import quote
 
-	host = (urlsplit(frappe.utils.get_url()).hostname or frappe.local.site or "").lower()
+	host = linked_site_host()
 	return "erpnext:" + ":".join(quote(str(part), safe="") for part in (host, customer, user))
 
 
