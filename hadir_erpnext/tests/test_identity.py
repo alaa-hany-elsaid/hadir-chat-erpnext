@@ -63,7 +63,10 @@ class TestHadirIdentity(FrappeTestCase):
 	def test_the_identifier_names_the_site_the_customer_and_the_person(self):
 		from urllib.parse import quote
 
-		with patch.object(frappe.utils, "get_url", lambda *a, **k: "https://Shop.Example.com:8443/app"):
+		frappe.db.set_default(pairing.LINKED_SITE_KEY, "https://Shop.Example.com:8443/app")
+		self.addCleanup(lambda: frappe.db.set_default(pairing.LINKED_SITE_KEY, ""))
+		# The customer opened the page on another host name: the identifier still carries the site Hadir was linked with.
+		with patch.object(frappe.utils, "get_url", lambda *a, **k: "https://other-host.example.net/shop"):
 			one = pairing.store_identifier("Rayhan: Co", "sara@example.com")
 			two = pairing.store_identifier("Rayhan: Co", "omar@example.com")
 		self.assertEqual(
