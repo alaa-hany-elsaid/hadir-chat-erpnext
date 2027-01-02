@@ -751,10 +751,10 @@ def widget_page_data(path, lang, user):
 	}
 	secret = frappe.cache().get_value("hadir_widget_identity_secret")
 	if user and user != "Guest" and secret:
-		# Contract v6: a website user linked to a Customer is that store customer («erpnext:<Customer>»); any other
+		# Contract v6.8: a website user linked to a Customer is that store customer («erpnext:<site>:<Customer>:<user>»); any other
 		# user keeps today's identifier, which signs the session but proves no store customer.
 		customer = website_customer(user)
-		identifier = f"erpnext:{customer}" if customer else f"erpnext-{frappe.local.site}-{user}"
+		identifier = store_identifier(customer, user) if customer else f"erpnext-{frappe.local.site}-{user}"
 		page["user"] = {
 			"identifier": identifier,
 			"identifier_hash": hmac.new(secret.encode(), identifier.encode(), hashlib.sha256).hexdigest(),
@@ -762,6 +762,15 @@ def widget_page_data(path, lang, user):
 			"email": user if "@" in user else "",
 		}
 	return page
+
+
+def store_identifier(customer, user):
+	"""Contract v6.8: erpnext:<site>:<customer>:<user>, each part percent-encoded on its own (RFC 3986). The site is the
+	host of this site's own URL, lower-case, with no scheme, port or path."""
+	from urllib.parse import quote, urlsplit
+
+	host = (urlsplit(frappe.utils.get_url()).hostname or frappe.local.site or "").lower()
+	return "erpnext:" + ":".join(quote(str(part), safe="") for part in (host, customer, user))
 
 
 def website_customer(user):
