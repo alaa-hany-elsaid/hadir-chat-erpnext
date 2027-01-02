@@ -136,7 +136,15 @@ PAGE_FIELDS = [
 ]
 
 
+# One scan reads the pages in steps of this many, until every changed page is sent (owner, 2027-01-02).
+PAGES_PER_STEP = 500
+
+
 def push_pages():
+	"""Every Web Page changed since the last scan, in steps of PAGES_PER_STEP, until none is left: the first scan
+	sends every page, not only the first 500 (owner, 2027-01-02). A page not for every visitor goes as «forget it»
+	only (_page_row). A step Hadir does not take stops the scan; the next heartbeat starts again from the same point
+	(Hadir keeps the last copy of each page, so a page sent twice changes nothing)."""
 	if not _settings().is_paired() or not frappe.db.exists("DocType", "Web Page"):
 		return 0
 	since = frappe.db.get_default("hadir_erpnext_pages_pushed_at")
@@ -149,24 +157,30 @@ def push_pages():
 			["start_date", "between", [since, now]],
 			["end_date", "between", [since, now]],
 		]
-	pages = frappe.get_all(
-		"Web Page",
-		or_filters=or_filters,
-		fields=PAGE_FIELDS,
-		order_by="modified asc",
-		limit_page_length=500,
-	)
-	if not pages:
-		return 0
-	try:
-		send_pages([_page_row(page, now) for page in pages])
-	except Exception as e:  # Hadir not ready or unreachable: the next heartbeat tries again
-		frappe.logger("hadir_erpnext").info(f"web pages not sent yet ({type(e).__name__})")
-		return 0
-	frappe.db.set_default(
-		"hadir_erpnext_pages_pushed_at", str(max([page.modified for page in pages] + [now]))
-	)
-	return len(pages)
+	sent, newest = 0, []
+	while True:
+		pages = frappe.get_all(
+			"Web Page",
+			or_filters=or_filters,
+			fields=PAGE_FIELDS,
+			order_by="modified asc, name asc",
+			limit_start=sent,
+			limit_page_length=PAGES_PER_STEP,
+		)
+		if not pages:
+			break
+		try:
+			send_pages([_page_row(page, now) for page in pages])
+		except Exception as e:  # Hadir not ready or unreachable: the next heartbeat starts again
+			frappe.logger("hadir_erpnext").info(f"web pages not sent yet ({type(e).__name__})")
+			return sent
+		sent += len(pages)
+		newest += [page.modified for page in pages]
+		if len(pages) < PAGES_PER_STEP:
+			break
+	if sent:
+		frappe.db.set_default("hadir_erpnext_pages_pushed_at", str(max([*newest, now])))
+	return sent
 
 
 def page_changed(doc, method=None):
