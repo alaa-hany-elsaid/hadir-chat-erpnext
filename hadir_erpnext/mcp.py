@@ -99,8 +99,13 @@ def customer_summary(a):
 		order_by="transaction_date desc",
 		limit=5,
 	)
+	# The customer's own phone and e-mail: Hadir hides a customer marked secret by them, in a summary as in a
+	# search (owner, 2027-01-02).
+	contact = frappe.db.get_value("Customer", c, ["mobile_no", "email_id"], as_dict=True) or {}
 	return {
 		"customer": c,
+		"mobile_no": contact.get("mobile_no") or None,
+		"email_id": contact.get("email_id") or None,
 		"outstanding": _m(own["outstanding"], currency),
 		"overdue": _m(own["overdue"], currency),
 		"by_currency": [
