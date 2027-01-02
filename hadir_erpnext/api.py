@@ -736,3 +736,11 @@ def _image_answer(content, size, modified):
 		"data": base64.b64encode(buf.getvalue()).decode(),
 		"write_date": modified.isoformat() if hasattr(modified, "isoformat") else str(modified),
 	}
+
+
+@frappe.whitelist(methods=["GET"])
+def customers_page(cursor: str | None = None, limit: int = 200, updated_since: str | None = None):
+	"""Every customer, a page at a time, for Hadir's contacts (hadir_erpnext.customers; Hadir's users only)."""
+	from . import customers
+
+	return customers.customers_page(cursor=cursor, limit=limit, updated_since=updated_since)
