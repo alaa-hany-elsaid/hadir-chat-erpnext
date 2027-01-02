@@ -138,3 +138,16 @@ class TestHadirFacts(FrappeTestCase):
 		][-1]
 		self.assertTrue(last["deleted"])
 		self.assertEqual(last["body_text"], "")
+
+	def test_the_first_scan_sends_every_page_not_only_the_first_step(self):
+		"""Owner, 2027-01-02: the first scan goes on until every page is sent (it stopped at 500)."""
+		made = [self._page(f"hadir-scan-test-{n}") for n in range(5)]
+		frappe.db.set_default("hadir_erpnext_pages_pushed_at", "")
+		client = _Client()
+		first, second = self._paired(client)
+		with first, second, patch.object(facts, "PAGES_PER_STEP", 2):
+			self.assertGreaterEqual(facts.push_pages(), 5)
+		rows = self._rows(client)
+		for page in made:
+			self.assertIn(f"Web Page:{page.name}", rows)
+			self.assertFalse(rows[f"Web Page:{page.name}"]["deleted"])
