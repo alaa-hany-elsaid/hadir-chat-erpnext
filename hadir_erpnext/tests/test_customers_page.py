@@ -50,6 +50,7 @@ class TestCustomersPage(FrappeTestCase):
 			answer = customers.customers_page(cursor=cursor, limit=1, updated_since=self.since)
 			seen += answer["customers"]
 			pages += 1
+			self.assertLess(pages, 500, "the pages end")
 			cursor = answer["next_cursor"]
 			if not cursor:
 				break
