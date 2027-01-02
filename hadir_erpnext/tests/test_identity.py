@@ -41,7 +41,7 @@ class TestHadirIdentity(FrappeTestCase):
 		customer = "Hadir Test Customer (made up)"
 		with patch.object(pairing, "website_customer", lambda _user: customer):
 			page = pairing.widget_page_data("/shop", "en", self.user)
-		identifier = f"erpnext:{customer}"
+		identifier = pairing.store_identifier(customer, self.user)
 		self.assertEqual(page["user"]["identifier"], identifier)
 		self.assertEqual(
 			page["user"]["identifier_hash"],
@@ -59,3 +59,14 @@ class TestHadirIdentity(FrappeTestCase):
 	def test_the_customer_is_found_through_the_users_contact(self):
 		self.assertIsNone(pairing.website_customer("Guest"))
 		self.assertIsNone(pairing.website_customer(self.user), "a user with no contact is no customer")
+
+	def test_the_identifier_names_the_site_the_customer_and_the_person(self):
+		from urllib.parse import quote
+
+		with patch.object(frappe.utils, "get_url", lambda *a, **k: "https://Shop.Example.com:8443/app"):
+			one = pairing.store_identifier("Rayhan: Co", "sara@example.com")
+			two = pairing.store_identifier("Rayhan: Co", "omar@example.com")
+		self.assertEqual(
+			one, "erpnext:shop.example.com:" + quote("Rayhan: Co", safe="") + ":sara%40example.com"
+		)
+		self.assertNotEqual(one, two, "two people of one customer are two identities")
